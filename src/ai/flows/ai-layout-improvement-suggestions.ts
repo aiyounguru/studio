@@ -38,7 +38,7 @@ export async function aiLayoutImprovementSuggestions(
 
 const prompt = ai.definePrompt({
   name: 'aiLayoutImprovementSuggestionsPrompt',
-  model: 'googleai/gemini-1.5-flash-latest',
+  model: 'googleai/gemini-1.5-flash',
   input: { schema: AILayoutImprovementSuggestionsInputSchema },
   output: { schema: AILayoutImprovementSuggestionsOutputSchema },
   config: {
