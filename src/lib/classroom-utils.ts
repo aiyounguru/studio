@@ -1,5 +1,61 @@
 import { Point, Line, Opening, RoomObject } from "@/types/canvas";
 
+export interface LayoutAnalysis {
+  numWalls: number;
+  numWindows: number;
+  numDoors: number;
+  numFurniture: number;
+  isRoomClosed: boolean;
+  furnitureDensity: number; // Tỉ lệ đồ vật / diện tích ước tính
+  hasObstructions: string[];
+  totalArea: number;
+}
+
+export function analyzeLayout(
+  points: Point[],
+  lines: Line[],
+  openings: Opening[],
+  objects: RoomObject[]
+): LayoutAnalysis {
+  const numWalls = lines.length;
+  const numWindows = openings.filter(o => o.type === 'WINDOW').length;
+  const numDoors = openings.filter(o => o.type === 'DOOR').length;
+  const numFurniture = objects.length;
+
+  // Tính diện tích bao quanh đơn giản (Bounding Box)
+  const xCoords = points.map(p => p.x);
+  const yCoords = points.map(p => p.y);
+  const width = Math.max(...xCoords, 0) - Math.min(...xCoords, 0);
+  const height = Math.max(...yCoords, 0) - Math.min(...yCoords, 0);
+  const totalArea = width * height || 1;
+
+  // Mật độ nội thất (số vật thể trên 10000 đơn vị diện tích)
+  const furnitureDensity = (numFurniture * 10000) / totalArea;
+
+  // Kiểm tra vật cản (đồ vật quá gần cửa)
+  const obstructions: string[] = [];
+  openings.forEach(op => {
+    objects.forEach(obj => {
+      const distStart = Math.sqrt(Math.pow(obj.x - op.startX, 2) + Math.pow(obj.y - op.startY, 2));
+      const distEnd = Math.sqrt(Math.pow(obj.x - op.endX, 2) + Math.pow(obj.y - op.endY, 2));
+      if (distStart < 60 || distEnd < 60) {
+        obstructions.push(`Đồ vật "${obj.name}" đang chắn lối đi tại ${op.type === 'DOOR' ? 'Cửa ra vào' : 'Cửa sổ'}`);
+      }
+    });
+  });
+
+  return {
+    numWalls,
+    numWindows,
+    numDoors,
+    numFurniture,
+    isRoomClosed: numWalls >= 3,
+    furnitureDensity,
+    hasObstructions: [...new Set(obstructions)],
+    totalArea
+  };
+}
+
 export function generateLayoutDescription(
   points: Point[], 
   lines: Line[], 

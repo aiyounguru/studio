@@ -33,11 +33,11 @@ export function AiFeedback({ points, lines, openings, objects }: AiFeedbackProps
   const { toast } = useToast();
 
   const analyzeGeneral = async () => {
-    if (points.length < 3) {
+    if (points.length < 3 && lines.length === 0) {
       toast({
         variant: "destructive",
         title: "Thiếu dữ liệu",
-        description: "Vui lòng vẽ ít nhất 3 bức tường để AI có thể đánh giá."
+        description: "Vui lòng vẽ ít nhất 3 bức tường để hệ thống có thể đánh giá."
       });
       return;
     }
@@ -45,24 +45,26 @@ export function AiFeedback({ points, lines, openings, objects }: AiFeedbackProps
     setLoading(true);
     try {
       const description = generateLayoutDescription(points, lines, openings, objects);
-      const evalRes = await evaluateLayout({ layoutDescription: description });
-      
-      if (!evalRes) throw new Error("AI không trả về kết quả.");
+      const evalRes = await evaluateLayout({ 
+        layoutDescription: description,
+        rawState: { points, lines, openings, objects }
+      });
       
       setEvaluation(evalRes);
-      // Tự động phân tích mục tiêu mặc định
       analyzeGoal('LEARNING');
       
       toast({
-        title: "Đã xong!",
-        description: "Bản vẽ của bạn đã được AI phân tích thành công."
+        title: "Phân tích hoàn tất",
+        description: evalRes.assessment.includes("Phân tích Nội bộ") 
+          ? "Đã chấm điểm bằng Engine nội bộ." 
+          : "Đã chấm điểm thành công bằng AI."
       });
     } catch (error: any) {
-      console.error("AI Evaluation failed:", error);
+      console.error("Evaluation failed:", error);
       toast({
         variant: "destructive",
         title: "Lỗi phân tích",
-        description: error.message || "Đã có lỗi xảy ra khi gọi AI. Vui lòng kiểm tra API Key."
+        description: "Không thể thực hiện đánh giá ngay lúc này."
       });
     } finally {
       setLoading(false);
@@ -76,16 +78,12 @@ export function AiFeedback({ points, lines, openings, objects }: AiFeedbackProps
       const description = generateLayoutDescription(points, lines, openings, objects);
       const improveRes = await aiLayoutImprovementSuggestions({ 
         drawnLayoutDescription: description,
-        goal 
+        goal,
+        rawState: { openings, objects }
       });
       setImprovements(improveRes);
     } catch (error: any) {
-      console.error("AI Goal suggestions failed:", error);
-      toast({
-        variant: "destructive",
-        title: "Lỗi gợi ý",
-        description: "Không thể lấy gợi ý từ AI."
-      });
+      console.error("Goal suggestions failed:", error);
     } finally {
       setGoalLoading(false);
     }
@@ -101,7 +99,7 @@ export function AiFeedback({ points, lines, openings, objects }: AiFeedbackProps
     <div className="flex flex-col gap-4 h-full">
       <Button 
         onClick={analyzeGeneral} 
-        disabled={loading || points.length < 3}
+        disabled={loading}
         className="w-full h-12 bg-primary hover:bg-primary/90 text-primary-foreground font-bold shadow-lg gap-2"
       >
         {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Sparkles className="w-5 h-5" />}
@@ -135,7 +133,10 @@ export function AiFeedback({ points, lines, openings, objects }: AiFeedbackProps
                       <CheckCircle2 className="w-3 h-3" /> Điểm mạnh
                     </h4>
                     {evaluation.strengths.map((s, i) => (
-                      <div key={i} className="text-xs bg-green-50 p-2 rounded-md border border-green-100">{s}</div>
+                      <div key={i} className="text-xs bg-green-50 p-2 rounded-md border border-green-100 flex gap-2">
+                        <span className="text-green-600 font-bold">•</span>
+                        {s}
+                      </div>
                     ))}
                   </div>
                   <div className="space-y-2">
@@ -143,7 +144,10 @@ export function AiFeedback({ points, lines, openings, objects }: AiFeedbackProps
                       <AlertTriangle className="w-3 h-3" /> Cần cải thiện
                     </h4>
                     {evaluation.weaknesses.map((w, i) => (
-                      <div key={i} className="text-xs bg-orange-50 p-2 rounded-md border border-orange-100">{w}</div>
+                      <div key={i} className="text-xs bg-orange-50 p-2 rounded-md border border-orange-100 flex gap-2">
+                        <span className="text-orange-600 font-bold">•</span>
+                        {w}
+                      </div>
                     ))}
                   </div>
                 </div>
@@ -175,7 +179,7 @@ export function AiFeedback({ points, lines, openings, objects }: AiFeedbackProps
                   {goalLoading ? (
                     <div className="flex flex-col items-center justify-center py-8 text-muted-foreground gap-2">
                       <Loader2 className="w-6 h-6 animate-spin text-accent" />
-                      <span className="text-xs font-medium">AI đang tính toán...</span>
+                      <span className="text-xs font-medium">Đang tính toán...</span>
                     </div>
                   ) : improvements && (
                     <div className="space-y-3">
@@ -206,7 +210,7 @@ export function AiFeedback({ points, lines, openings, objects }: AiFeedbackProps
               </div>
               <h3 className="font-headline text-sm font-bold mb-2">Chưa có dữ liệu đánh giá</h3>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Sau khi vẽ tường và đặt đồ vật, hãy nhấn nút phía trên để AI phân tích khoa học không gian của bạn.
+                Sau khi vẽ tường và đặt đồ vật, hãy nhấn nút phía trên để xem phân tích khoa học không gian của bạn.
               </p>
             </div>
           )}
