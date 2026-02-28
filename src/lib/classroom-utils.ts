@@ -13,19 +13,16 @@ export interface LayoutAnalysis {
 
 /**
  * Thuật toán Ray Casting để kiểm tra điểm có nằm trong đa giác không.
- * Quan trọng: Đảm bảo các bức tường tạo thành một chu trình kín.
  */
 export function isPointInPolygon(x: number, y: number, points: Point[], lines: Line[]): boolean {
   if (points.length < 3 || lines.length < 3) return true;
   
   let inside = false;
-  // Duyệt qua từng bức tường
   for (const line of lines) {
     const p1 = points[line.start];
     const p2 = points[line.end];
     if (!p1 || !p2) continue;
 
-    // Kiểm tra giao cắt của tia với cạnh đa giác
     const intersect = ((p1.y > y) !== (p2.y > y)) &&
       (x < (p2.x - p1.x) * (y - p1.y) / (p2.y - p1.y) + p1.x);
     if (intersect) inside = !inside;
@@ -35,22 +32,25 @@ export function isPointInPolygon(x: number, y: number, points: Point[], lines: L
 
 /**
  * Kiểm tra xem toàn bộ hình chữ nhật của đồ vật có nằm hoàn toàn trong phòng không.
- * Kiểm tra 4 góc và điểm trung tâm để đảm bảo độ chính xác cao.
+ * Kiểm tra 4 góc và điểm trung tâm + các điểm giữa cạnh để đảm bảo độ chính xác cao nhất.
  */
 export function isObjectInsideRoom(rect: {x: number, y: number, w: number, h: number}, points: Point[], lines: Line[]): boolean {
-  if (points.length < 3) return true;
+  if (points.length < 3 || lines.length < 3) return true;
 
-  const padding = 2; // Khoảng cách an toàn nhỏ
-  const corners = [
-    { x: rect.x + padding, y: rect.y + padding },
-    { x: rect.x + rect.w - padding, y: rect.y + padding },
-    { x: rect.x + padding, y: rect.y + rect.h - padding },
-    { x: rect.x + rect.w - padding, y: rect.y + rect.h - padding },
-    { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }
+  const padding = 1; 
+  const testPoints = [
+    { x: rect.x + padding, y: rect.y + padding }, // Top-left
+    { x: rect.x + rect.w - padding, y: rect.y + padding }, // Top-right
+    { x: rect.x + padding, y: rect.y + rect.h - padding }, // Bottom-left
+    { x: rect.x + rect.w - padding, y: rect.y + rect.h - padding }, // Bottom-right
+    { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }, // Center
+    { x: rect.x + rect.w / 2, y: rect.y + padding }, // Mid-top
+    { x: rect.x + rect.w / 2, y: rect.y + rect.h - padding }, // Mid-bottom
+    { x: rect.x + padding, y: rect.y + rect.h / 2 }, // Mid-left
+    { x: rect.x + rect.w - padding, y: rect.y + rect.h / 2 }  // Mid-right
   ];
 
-  // Chỉ cho phép nếu TẤT CẢ các góc đều nằm bên trong đa giác phòng
-  return corners.every(c => isPointInPolygon(c.x, c.y, points, lines));
+  return testPoints.every(p => isPointInPolygon(p.x, p.y, points, lines));
 }
 
 export function analyzeLayout(
@@ -90,8 +90,8 @@ export function analyzeLayout(
       const midOpY = (op.startY + op.endY) / 2;
       const dist = Math.sqrt(Math.pow(obj.x + obj.width/2 - midOpX, 2) + Math.pow(obj.y + obj.height/2 - midOpY, 2));
       
-      if (dist < 70) {
-        obstructions.push(`Đồ vật "${obj.name}" quá gần ${op.type === 'DOOR' ? 'Cửa ra vào' : 'Cửa sổ'}.`);
+      if (dist < 60) {
+        obstructions.push(`Đồ vật "${obj.name}" đang chắn lối đi ${op.type === 'DOOR' ? 'Cửa chính' : 'Cửa sổ'}.`);
       }
     });
   });
@@ -142,7 +142,7 @@ export function calculateOptimizedLayout(
   const optimizedObjects: RoomObject[] = [];
 
   const isOverlapping = (rect1: any, rect2: any) => {
-    const margin = 10;
+    const margin = 5;
     return !(rect1.x + rect1.width + margin <= rect2.x || 
              rect1.x >= rect2.x + rect2.width + margin || 
              rect1.y + rect1.height + margin <= rect2.y || 
@@ -151,14 +151,14 @@ export function calculateOptimizedLayout(
 
   const sortedToProcess = [...objects].sort((a, b) => {
     if (a.name.toLowerCase().includes('bàn')) return -1;
-    return 0;
+    if (a.name.toLowerCase().includes('ghế')) return 0;
+    return 1;
   });
 
   for (const obj of sortedToProcess) {
     let targetX = obj.x;
     let targetY = obj.y;
 
-    // Logic vị trí lý tưởng dựa trên mục tiêu
     if (goal === 'LIGHTING' && windows.length > 0) {
       if (obj.name.toLowerCase().includes('bàn')) {
         targetX = (windows[0].startX + windows[0].endX) / 2 - obj.width / 2;
@@ -166,32 +166,30 @@ export function calculateOptimizedLayout(
       }
     } else if (goal === 'LEARNING' && doors.length > 0) {
       const doorX = (doors[0].startX + doors[0].endX) / 2;
-      targetX = doorX > (minX + maxX) / 2 ? minX + 50 : maxX - obj.width - 50;
-      targetY = minY + 50;
+      targetX = doorX > (minX + maxX) / 2 ? minX + 40 : maxX - obj.width - 40;
+      targetY = minY + 40;
     } else if (goal === 'REST') {
-      targetX = minX + 50;
-      targetY = maxY - obj.height - 50;
+      targetX = minX + 40;
+      targetY = maxY - obj.height - 40;
     }
 
-    // Cơ chế Spiral Search: Tìm vị trí trống gần nhất mà PHẢI nằm trong phòng
     let found = false;
     let radius = 0;
-    const maxRadius = 1000;
-    const step = 20;
+    const maxRadius = 800;
+    const step = 15;
 
     while (!found && radius < maxRadius) {
-      for (let angle = 0; angle < Math.PI * 2; angle += Math.PI / 8) {
+      for (let angle = 0; angle < Math.PI * 2; angle += Math.PI / 12) {
         let checkX = targetX + Math.cos(angle) * radius;
         let checkY = targetY + Math.sin(angle) * radius;
 
-        checkX = Math.round(checkX / 20) * 20;
-        checkY = Math.round(checkY / 20) * 20;
+        checkX = Math.round(checkX / 10) * 10;
+        checkY = Math.round(checkY / 10) * 10;
 
         const currentRect = { x: checkX, y: checkY, w: obj.width, h: obj.height };
         
-        // KIỂM TRA NGHIÊM NGẶT: Phải nằm trong đa giác VÀ không chồng lấn
         if (isObjectInsideRoom(currentRect, points, lines)) {
-          const collision = optimizedObjects.some(other => isOverlapping({ ...currentRect, width: obj.width, height: obj.height }, other));
+          const collision = optimizedObjects.some(other => isOverlapping(currentRect, other));
           if (!collision) {
             optimizedObjects.push({ ...obj, x: checkX, y: checkY });
             found = true;
@@ -202,7 +200,9 @@ export function calculateOptimizedLayout(
       radius += step;
     }
 
-    if (!found) optimizedObjects.push(obj); // Giữ nguyên nếu không tìm được chỗ
+    if (!found) {
+      optimizedObjects.push(obj);
+    }
   }
 
   return optimizedObjects;

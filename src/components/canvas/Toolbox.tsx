@@ -50,23 +50,32 @@ export function Toolbox({
   const { toast } = useToast();
 
   const handleShare = () => {
-    // Mã hóa trạng thái hiện tại thành Base64 để gắn vào URL
-    const state = {
-      p: points,
-      l: lines,
-      o: objects,
-      op: openings,
-      lk: isLocked,
-      llk: isLayoutLocked
-    };
-    const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(state))));
-    const url = `${window.location.origin}${window.location.pathname}?s=${encoded}`;
-    
-    navigator.clipboard.writeText(url);
-    toast({
-      title: "Đã sao chép liên kết!",
-      description: "Gửi link này cho người khác để họ xem thiết kế của bạn."
-    });
+    try {
+      const state = {
+        p: points,
+        l: lines,
+        o: objects,
+        op: openings,
+        lk: isLocked,
+        llk: isLayoutLocked
+      };
+      // Mã hóa an toàn hơn
+      const jsonString = JSON.stringify(state);
+      const encoded = btoa(encodeURIComponent(jsonString));
+      const url = `${window.location.origin}${window.location.pathname}?s=${encoded}`;
+      
+      navigator.clipboard.writeText(url);
+      toast({
+        title: "Đã tạo liên kết chia sẻ!",
+        description: "Bản vẽ của bạn đã được gắn vào URL. Hãy gửi link này cho mọi người."
+      });
+    } catch (e) {
+      toast({
+        variant: "destructive",
+        title: "Lỗi chia sẻ",
+        description: "Không thể mã hóa dữ liệu bản vẽ."
+      });
+    }
   };
 
   const wallTools = [
@@ -201,7 +210,7 @@ export function Toolbox({
           <div className="grid grid-cols-2 gap-2">
             <Button
               variant="outline"
-              className="gap-2 h-10 text-xs font-bold border-primary text-primary hover:bg-primary/5"
+              className="gap-2 h-10 text-xs font-bold border-primary text-primary hover:bg-primary/5 shadow-sm"
               onClick={handleShare}
             >
               <Share2 className="w-4 h-4" />
