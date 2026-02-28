@@ -17,7 +17,8 @@ import {
   Square,
   DoorOpen,
   Hand,
-  Scissors
+  Scissors,
+  Eye
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
@@ -29,22 +30,25 @@ interface ToolboxProps {
   onToolSelect: (tool: Tool) => void;
   onClear: () => void;
   isLocked: boolean;
+  isLayoutLocked: boolean;
   zoom: number;
   onZoomChange: (z: number) => void;
   onAddObject: (name: string) => void;
 }
 
-export function Toolbox({ currentTool, onToolSelect, onClear, isLocked, zoom, onZoomChange, onAddObject }: ToolboxProps) {
+export function Toolbox({ 
+  currentTool, onToolSelect, onClear, isLocked, isLayoutLocked, zoom, onZoomChange, onAddObject 
+}: ToolboxProps) {
   const [objName, setObjName] = useState('');
 
   const wallTools = [
-    { id: 'POINT' as Tool, icon: PlusCircle, label: 'Thêm điểm', desc: 'Nhấp trên lưới' },
-    { id: 'LINE' as Tool, icon: Link2, label: 'Nối tường', desc: 'Chọn 2 điểm' },
-    { id: 'WINDOW' as Tool, icon: Square, label: 'Cửa sổ', desc: 'Kéo trên tường' },
-    { id: 'DOOR' as Tool, icon: DoorOpen, label: 'Cửa ra vào', desc: 'Kéo trên tường' },
-    { id: 'DELETE_POINT' as Tool, icon: Scissors, label: 'Xóa điểm', desc: 'Nhấp điểm' },
-    { id: 'DELETE_LINE' as Tool, icon: Eraser, label: 'Xóa tường', desc: 'Nhấp tường' },
-    { id: 'DELETE_OPENING' as Tool, icon: Trash2, label: 'Xóa ô cửa', desc: 'Nhấp cửa' },
+    { id: 'POINT' as Tool, icon: PlusCircle, label: 'Thêm điểm' },
+    { id: 'LINE' as Tool, icon: Link2, label: 'Nối tường' },
+    { id: 'WINDOW' as Tool, icon: Square, label: 'Cửa sổ' },
+    { id: 'DOOR' as Tool, icon: DoorOpen, label: 'Cửa ra vào' },
+    { id: 'DELETE_POINT' as Tool, icon: Scissors, label: 'Xóa điểm' },
+    { id: 'DELETE_LINE' as Tool, icon: Eraser, label: 'Xóa tường' },
+    { id: 'DELETE_OPENING' as Tool, icon: Trash2, label: 'Xóa ô cửa' },
   ];
 
   const handleAddObj = (e: React.FormEvent) => {
@@ -62,24 +66,15 @@ export function Toolbox({ currentTool, onToolSelect, onClear, isLocked, zoom, on
     if (type === 'reset') onZoomChange(1);
   };
 
-  const handleTogglePan = () => {
-    if (currentTool === 'PAN') {
-      onToolSelect(isLocked ? 'OBJECT_SELECT' : 'POINT');
-    } else {
-      onToolSelect('PAN');
-    }
-  };
-
   return (
     <div className="space-y-4">
-      {/* Zoom & Navigation Controls */}
       <Card className="w-full bg-white border-primary/20 shadow-sm">
         <CardContent className="p-3 flex items-center justify-between gap-2">
           <Button 
             variant={currentTool === 'PAN' ? 'default' : 'outline'} 
             size="icon" 
             className={cn("h-8 w-8", currentTool === 'PAN' && "bg-primary text-primary-foreground")} 
-            onClick={handleTogglePan} 
+            onClick={() => onToolSelect(currentTool === 'PAN' ? (isLayoutLocked ? 'VIEW_ONLY' : isLocked ? 'OBJECT_SELECT' : 'POINT') : 'PAN')} 
             title="Di chuyển màn hình (Pan)"
           >
             <Hand className="w-4 h-4" />
@@ -100,26 +95,29 @@ export function Toolbox({ currentTool, onToolSelect, onClear, isLocked, zoom, on
       <Card className="w-full bg-white border-primary/20 shadow-md">
         <CardHeader className="p-4 bg-primary/5 border-b">
           <CardTitle className="text-sm font-headline text-primary flex items-center gap-2">
-            {isLocked ? <Box className="w-4 h-4" /> : <PlusCircle className="w-4 h-4" />}
-            {isLocked ? "Đồ vật & Nội thất" : "Cấu trúc phòng"}
+            {isLayoutLocked ? <Eye className="w-4 h-4" /> : isLocked ? <Box className="w-4 h-4" /> : <PlusCircle className="w-4 h-4" />}
+            {isLayoutLocked ? "Đã khóa thiết kế" : isLocked ? "Đồ vật & Nội thất" : "Cấu trúc phòng"}
           </CardTitle>
         </CardHeader>
         <CardContent className="p-4 flex flex-col gap-3">
-          {!isLocked ? (
+          {isLayoutLocked ? (
+            <div className="text-center py-6">
+              <p className="text-xs text-muted-foreground italic leading-relaxed">
+                Thiết kế đã được khóa hoàn toàn. Nhấn nút "Sửa bố trí" ở trên để thay đổi.
+              </p>
+            </div>
+          ) : !isLocked ? (
             <div className="grid grid-cols-1 gap-2">
               {wallTools.map((tool) => (
                 <Button
                   key={tool.id}
                   variant={currentTool === tool.id ? 'default' : 'outline'}
                   disabled={currentTool === 'PAN'}
-                  className={cn(
-                    "justify-start gap-3 h-10 w-full",
-                    currentTool === tool.id ? "bg-primary text-primary-foreground shadow-sm" : "hover:border-primary/50"
-                  )}
+                  className={cn("justify-start gap-3 h-10 w-full", currentTool === tool.id && "bg-primary text-primary-foreground")}
                   onClick={() => onToolSelect(tool.id)}
                 >
                   <tool.icon className="w-4 h-4" />
-                  <span className="text-[11px] font-bold leading-none">{tool.label}</span>
+                  <span className="text-[11px] font-bold">{tool.label}</span>
                 </Button>
               ))}
             </div>
@@ -144,10 +142,7 @@ export function Toolbox({ currentTool, onToolSelect, onClear, isLocked, zoom, on
                 <Button
                   variant={currentTool === 'OBJECT_SELECT' ? 'default' : 'outline'}
                   disabled={currentTool === 'PAN'}
-                  className={cn(
-                    "justify-start gap-3 h-12 w-full",
-                    currentTool === 'OBJECT_SELECT' ? "bg-primary text-primary-foreground shadow-sm" : ""
-                  )}
+                  className={cn("justify-start gap-3 h-12 w-full", currentTool === 'OBJECT_SELECT' && "bg-primary text-primary-foreground")}
                   onClick={() => onToolSelect('OBJECT_SELECT')}
                 >
                   <Box className="w-5 h-5" />
@@ -160,10 +155,7 @@ export function Toolbox({ currentTool, onToolSelect, onClear, isLocked, zoom, on
                 <Button
                   variant={currentTool === 'DELETE_OBJECT' ? 'destructive' : 'outline'}
                   disabled={currentTool === 'PAN'}
-                  className={cn(
-                    "justify-start gap-3 h-12 w-full",
-                    currentTool === 'DELETE_OBJECT' ? "bg-destructive text-destructive-foreground" : "text-destructive hover:bg-destructive/5"
-                  )}
+                  className={cn("justify-start gap-3 h-12 w-full", currentTool === 'DELETE_OBJECT' ? "bg-destructive text-destructive-foreground" : "text-destructive hover:bg-destructive/5")}
                   onClick={() => onToolSelect(currentTool === 'DELETE_OBJECT' ? 'OBJECT_SELECT' : 'DELETE_OBJECT')}
                 >
                   <XCircle className="w-5 h-5" />

@@ -41,4 +41,5 @@ export type Tool =
   | 'DELETE_OPENING'
   | 'OBJECT_SELECT' 
   | 'DELETE_OBJECT' 
-  | 'PAN';
+  | 'PAN'
+  | 'VIEW_ONLY';

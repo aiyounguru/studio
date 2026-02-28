@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef } from 'react';
 import { Point, Line, Tool, RoomObject, Opening } from '@/types/canvas';
 import { cn } from '@/lib/utils';
 
@@ -11,6 +11,7 @@ interface CanvasGridProps {
   openings: Opening[];
   tool: Tool;
   isLocked: boolean;
+  isLayoutLocked: boolean;
   zoom: number;
   viewOffset: { x: number, y: number };
   onViewOffsetChange: (offset: { x: number, y: number }) => void;
@@ -22,7 +23,7 @@ interface CanvasGridProps {
 const GRID_SIZE = 40;
 
 export function CanvasGrid({ 
-  points, lines, objects, openings, tool, isLocked, zoom, viewOffset,
+  points, lines, objects, openings, tool, isLocked, isLayoutLocked, zoom, viewOffset,
   onViewOffsetChange, onUpdate, onUpdateObjects, onUpdateOpenings 
 }: CanvasGridProps) {
   const [draggingObjectId, setDraggingObjectId] = useState<string | null>(null);
@@ -31,11 +32,12 @@ export function CanvasGrid({
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const [drawingOpening, setDrawingOpening] = useState<{ startX: number, startY: number, endX: number, endY: number } | null>(null);
   const [activePointIndex, setActivePointIndex] = useState<number | null>(null);
-  const containerRef = useRef<SVGSVGElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
 
   const getExactCoords = (clientX: number, clientY: number) => {
-    if (!containerRef.current) return { x: 0, y: 0 };
-    const rect = containerRef.current.getBoundingClientRect();
+    if (!svgRef.current) return { x: 0, y: 0 };
+    const rect = svgRef.current.getBoundingClientRect();
+    // Factoring in the stable outer SVG rect and current zoom/offset
     return { 
       x: (clientX - rect.left) / zoom - viewOffset.x, 
       y: (clientY - rect.top) / zoom - viewOffset.y 
@@ -50,16 +52,12 @@ export function CanvasGrid({
     };
   };
 
-  // Thuật toán Ray-casting để kiểm tra xem một điểm có nằm trong phòng không
   const isPointInRoom = (x: number, y: number) => {
-    if (points.length < 3) return true; // Nếu chưa có phòng thì cho phép thoải mái
-
-    // Chúng ta cần danh sách các điểm theo thứ tự bao quanh phòng
-    // Vì người dùng vẽ tự do, chúng ta sẽ dựa vào các đường line để tạo chuỗi các cạnh
+    if (points.length < 3 || lines.length < 3) return true;
     let inside = false;
     for (let i = 0, j = lines.length - 1; i < lines.length; j = i++) {
       const p1 = points[lines[i].start];
-      const p2 = points[lines[i].end];
+      const p2 = points[lines[j].end]; // Use lines correctly to chain
       if (!p1 || !p2) continue;
 
       const intersect = ((p1.y > y) !== (p2.y > y)) &&
@@ -69,9 +67,7 @@ export function CanvasGrid({
     return inside;
   };
 
-  // Kiểm tra xem toàn bộ hình chữ nhật đồ vật có nằm trong phòng không
   const isObjectInsideRoom = (rect: {x: number, y: number, w: number, h: number}) => {
-    // Kiểm tra 4 góc và điểm giữa của đồ vật để đảm bảo an toàn hơn
     const corners = [
       { x: rect.x, y: rect.y },
       { x: rect.x + rect.w, y: rect.y },
@@ -97,6 +93,8 @@ export function CanvasGrid({
       setDragOffset({ x: e.clientX, y: e.clientY });
       return;
     }
+
+    if (isLayoutLocked) return;
 
     if (isLocked) {
       const clickedObj = [...objects].reverse().find(obj => 
@@ -140,46 +138,36 @@ export function CanvasGrid({
 
     if (draggingObjectId) {
       const { x, y } = getExactCoords(e.clientX, e.clientY);
-      
       onUpdateObjects(objects.map(obj => {
         if (obj.id === draggingObjectId) {
           const newX = x - dragOffset.x;
           const newY = y - dragOffset.y;
           const currentRect = { x: newX, y: newY, w: obj.width, h: obj.height };
-
-          // Kiểm tra va chạm với các đồ vật khác
+          
           const otherObjects = objects.filter(o => o.id !== draggingObjectId);
           const hasCollision = otherObjects.some(other => 
             isOverlap(currentRect, { x: other.x, y: other.y, w: other.width, h: other.height })
           );
 
-          // Kiểm tra xem có nằm trong phòng không (Point-in-Polygon)
-          const isInside = isObjectInsideRoom(currentRect);
-
-          if (hasCollision || !isInside) return obj;
+          if (hasCollision || !isObjectInsideRoom(currentRect)) return obj;
           return { ...obj, x: newX, y: newY };
         }
         return obj;
       }));
     } else if (resizingObjectId) {
       const { x, y } = getExactCoords(e.clientX, e.clientY);
-
       onUpdateObjects(objects.map(obj => {
         if (obj.id === resizingObjectId) {
           const newWidth = Math.max(40, x - obj.x);
           const newHeight = Math.max(40, y - obj.y);
           const currentRect = { x: obj.x, y: obj.y, w: newWidth, h: newHeight };
-
-          // Kiểm tra va chạm đồ vật khác khi resize
+          
           const otherObjects = objects.filter(o => o.id !== resizingObjectId);
           const hasCollision = otherObjects.some(other => 
             isOverlap(currentRect, { x: other.x, y: other.y, w: other.width, h: other.height })
           );
 
-          // Kiểm tra xem có nằm trong phòng không
-          const isInside = isObjectInsideRoom(currentRect);
-
-          if (hasCollision || !isInside) return obj;
+          if (hasCollision || !isObjectInsideRoom(currentRect)) return obj;
           return { ...obj, width: newWidth, height: newHeight };
         }
         return obj;
@@ -211,7 +199,7 @@ export function CanvasGrid({
   };
 
   const handleCanvasClick = (e: React.MouseEvent) => {
-    if (tool === 'PAN' || panning) return;
+    if (tool === 'PAN' || panning || isLayoutLocked) return;
     const { x, y } = getSnappedCoords(e.clientX, e.clientY);
 
     if (!isLocked && tool === 'POINT') {
@@ -224,7 +212,7 @@ export function CanvasGrid({
 
   const handlePointClick = (e: React.MouseEvent, index: number) => {
     e.stopPropagation();
-    if (isLocked || tool === 'PAN') return;
+    if (isLocked || tool === 'PAN' || isLayoutLocked) return;
     
     if (tool === 'DELETE_POINT') {
       const newPoints = points.filter((_, i) => i !== index);
@@ -255,16 +243,15 @@ export function CanvasGrid({
   };
 
   return (
-    <div className="w-full h-full relative overflow-hidden bg-white rounded-xl">
+    <div className="w-full h-full relative overflow-hidden bg-white cursor-crosshair">
       <svg
-        ref={containerRef}
-        width="2000"
-        height="1500"
+        ref={svgRef}
+        width="100%"
+        height="100%"
         className={cn(
-          "canvas-grid origin-top-left bg-white", 
-          tool === 'PAN' ? 'cursor-grab active:cursor-grabbing' : 'cursor-crosshair'
+          "absolute inset-0 bg-white", 
+          tool === 'PAN' ? 'cursor-grab active:cursor-grabbing' : ''
         )}
-        style={{ transform: `scale(${zoom}) translate(${viewOffset.x}px, ${viewOffset.y}px)` }}
         onClick={handleCanvasClick}
         onMouseDown={handleCanvasMouseDown}
         onMouseMove={handleCanvasMouseMove}
@@ -272,126 +259,102 @@ export function CanvasGrid({
         onMouseLeave={handleCanvasMouseUp}
         onContextMenu={(e) => e.preventDefault()}
       >
-        <defs>
-          <pattern id="smallGrid" width="40" height="40" patternUnits="userSpaceOnUse">
-            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="hsl(var(--muted-foreground) / 0.1)" strokeWidth="0.5" />
-          </pattern>
-        </defs>
-        <rect width="100%" height="100%" fill="url(#smallGrid)" />
+        <g transform={`scale(${zoom}) translate(${viewOffset.x}, ${viewOffset.y})`}>
+          <defs>
+            <pattern id="smallGrid" width="40" height="40" patternUnits="userSpaceOnUse">
+              <path d="M 40 0 L 0 0 0 40" fill="none" stroke="hsl(var(--muted-foreground) / 0.1)" strokeWidth="0.5" />
+            </pattern>
+          </defs>
+          <rect x="-5000" y="-5000" width="10000" height="10000" fill="url(#smallGrid)" />
 
-        {/* Walls */}
-        {lines.map((line) => {
-          const p1 = points[line.start];
-          const p2 = points[line.end];
-          if (!p1 || !p2) return null;
-          return (
+          {/* Walls */}
+          {lines.map((line) => {
+            const p1 = points[line.start];
+            const p2 = points[line.end];
+            if (!p1 || !p2) return null;
+            return (
+              <line
+                key={line.id}
+                x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y}
+                stroke="hsl(var(--primary))"
+                strokeWidth="6"
+                strokeLinecap="round"
+                className={cn(!isLocked && tool === 'DELETE_LINE' ? "hover:stroke-destructive cursor-pointer" : "")}
+                onClick={(e) => { 
+                  e.stopPropagation(); 
+                  if (tool === 'DELETE_LINE' && !isLocked) onUpdate(points, lines.filter(l => l.id !== line.id)); 
+                }}
+              />
+            );
+          })}
+
+          {/* Openings */}
+          {openings.map((opening) => (
             <line
-              key={line.id}
-              x1={p1.x}
-              y1={p1.y}
-              x2={p2.x}
-              y2={p2.y}
-              stroke="hsl(var(--primary))"
-              strokeWidth="6"
-              strokeLinecap="round"
-              className={cn("transition-colors", !isLocked && tool === 'DELETE_LINE' ? "hover:stroke-destructive cursor-pointer" : "")}
+              key={opening.id}
+              x1={opening.startX} y1={opening.startY} x2={opening.endX} y2={opening.endY}
+              stroke={opening.type === 'WINDOW' ? '#22d3ee' : '#78350f'}
+              strokeWidth="10"
+              className={cn("cursor-pointer", tool === 'DELETE_OPENING' ? 'hover:stroke-destructive' : '')}
               onClick={(e) => { 
                 e.stopPropagation(); 
-                if (tool === 'DELETE_LINE' && !isLocked) {
-                  onUpdate(points, lines.filter(l => l.id !== line.id)); 
-                }
+                if (tool === 'DELETE_OPENING' && !isLocked) onUpdateOpenings(openings.filter(o => o.id !== opening.id)); 
               }}
             />
-          );
-        })}
+          ))}
 
-        {/* Openings */}
-        {openings.map((opening) => (
-          <line
-            key={opening.id}
-            x1={opening.startX}
-            y1={opening.startY}
-            x2={opening.endX}
-            y2={opening.endY}
-            stroke={opening.type === 'WINDOW' ? '#22d3ee' : '#78350f'}
-            strokeWidth="10"
-            strokeLinecap="butt"
-            className={cn("cursor-pointer", tool === 'DELETE_OPENING' ? 'hover:stroke-destructive' : '')}
-            onClick={(e) => { 
-              e.stopPropagation(); 
-              if (tool === 'DELETE_OPENING') onUpdateOpenings(openings.filter(o => o.id !== opening.id)); 
-            }}
-          />
-        ))}
-
-        {drawingOpening && (
-           <line
-           x1={drawingOpening.startX}
-           y1={drawingOpening.startY}
-           x2={drawingOpening.endX}
-           y2={drawingOpening.endY}
-           stroke={tool === 'WINDOW' ? '#22d3ee' : '#78350f'}
-           strokeWidth="8"
-           strokeDasharray="5,5"
-         />
-        )}
-
-        {/* Objects */}
-        {objects.map((obj) => (
-          <g 
-            key={obj.id} 
-            transform={`translate(${obj.x}, ${obj.y})`}
-            className={cn(
-              "select-none", 
-              isLocked && tool === 'OBJECT_SELECT' ? "cursor-move" : isLocked && tool === 'DELETE_OBJECT' ? "cursor-pointer hover:opacity-70" : ""
-            )}
-          >
-            <rect
-              x="0"
-              y="0"
-              width={obj.width}
-              height={obj.height}
-              fill={obj.color}
-              stroke="hsl(var(--primary))"
-              strokeWidth="2"
-              rx="6"
-              className="drop-shadow-md"
+          {drawingOpening && (
+            <line
+              x1={drawingOpening.startX} y1={drawingOpening.startY} x2={drawingOpening.endX} y2={drawingOpening.endY}
+              stroke={tool === 'WINDOW' ? '#22d3ee' : '#78350f'}
+              strokeWidth="8" strokeDasharray="5,5"
             />
-            <text
-              x={obj.width / 2}
-              y={obj.height / 2}
-              textAnchor="middle"
-              dominantBaseline="middle"
-              className="text-[12px] font-bold fill-primary pointer-events-none uppercase tracking-tight"
+          )}
+
+          {/* Objects */}
+          {objects.map((obj) => (
+            <g 
+              key={obj.id} 
+              transform={`translate(${obj.x}, ${obj.y})`}
+              className={cn(
+                "select-none transition-opacity", 
+                !isLayoutLocked && tool === 'OBJECT_SELECT' ? "cursor-move" : !isLayoutLocked && tool === 'DELETE_OBJECT' ? "cursor-pointer hover:opacity-70" : ""
+              )}
             >
-              {obj.name}
-            </text>
-            
-            {isLocked && tool === 'OBJECT_SELECT' && (
-              <circle
-                cx={obj.width}
-                cy={obj.height}
-                r={10 / zoom}
-                fill="hsl(var(--primary))"
-                className="cursor-nwse-resize hover:fill-accent transition-colors"
+              <rect
+                width={obj.width} height={obj.height}
+                fill={obj.color} stroke="hsl(var(--primary))" strokeWidth="2" rx="6"
+                className="drop-shadow-sm"
               />
-            )}
-          </g>
-        ))}
+              <text
+                x={obj.width / 2} y={obj.height / 2}
+                textAnchor="middle" dominantBaseline="middle"
+                className="text-[10px] font-bold fill-primary pointer-events-none uppercase tracking-tighter"
+              >
+                {obj.name}
+              </text>
+              {!isLayoutLocked && tool === 'OBJECT_SELECT' && (
+                <circle
+                  cx={obj.width} cy={obj.height} r={8 / zoom}
+                  fill="hsl(var(--primary))"
+                  className="cursor-nwse-resize hover:fill-accent"
+                />
+              )}
+            </g>
+          ))}
 
-        {/* Points */}
-        {!isLocked && points.map((point, index) => (
-          <g key={point.id} className="cursor-pointer" onClick={(e) => handlePointClick(e, index)}>
-            <circle cx={point.x} cy={point.y} r={12 / zoom} fill="transparent" />
-            <circle
-              cx={point.x}
-              cy={point.y}
-              r={6 / zoom}
-              fill={activePointIndex === index ? 'hsl(var(--accent))' : 'hsl(var(--primary))'}
-              className={cn(tool === 'DELETE_POINT' ? "hover:fill-destructive" : "hover:fill-accent")}
-            />
-          </g>
-        ))}
+          {/* Points */}
+          {!isLocked && points.map((point, index) => (
+            <g key={point.id} className="cursor-pointer" onClick={(e) => handlePointClick(e, index)}>
+              <circle cx={point.x} cy={point.y} r={12 / zoom} fill="transparent" />
+              <circle
+                cx={point.x} cy={point.y} r={6 / zoom}
+                fill={activePointIndex === index ? 'hsl(var(--accent))' : 'hsl(var(--primary))'}
+                className={cn(tool === 'DELETE_POINT' ? "hover:fill-destructive" : "hover:fill-accent")}
+              />
+            </g>
+          ))}
+        </g>
       </svg>
     </div>
   );
