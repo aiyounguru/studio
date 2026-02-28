@@ -20,4 +20,4 @@ export type RoomObject = {
   color: string;
 };
 
-export type Tool = 'POINT' | 'LINE' | 'DELETE_POINT' | 'DELETE_LINE' | 'OBJECT_SELECT';
+export type Tool = 'POINT' | 'LINE' | 'DELETE_POINT' | 'DELETE_LINE' | 'OBJECT_SELECT' | 'DELETE_OBJECT';

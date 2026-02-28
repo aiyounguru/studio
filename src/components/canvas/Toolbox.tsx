@@ -10,21 +10,28 @@ import {
   PlusCircle,
   Link2,
   Box,
-  Plus
+  Plus,
+  ZoomIn,
+  ZoomOut,
+  Maximize,
+  XCircle
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Separator } from '@/components/ui/separator';
 
 interface ToolboxProps {
   currentTool: Tool;
   onToolSelect: (tool: Tool) => void;
   onClear: () => void;
   isLocked: boolean;
+  zoom: number;
+  onZoomChange: (z: number) => void;
   onAddObject: (name: string) => void;
 }
 
-export function Toolbox({ currentTool, onToolSelect, onClear, isLocked, onAddObject }: ToolboxProps) {
+export function Toolbox({ currentTool, onToolSelect, onClear, isLocked, zoom, onZoomChange, onAddObject }: ToolboxProps) {
   const [objName, setObjName] = useState('');
 
   const wallTools = [
@@ -39,20 +46,47 @@ export function Toolbox({ currentTool, onToolSelect, onClear, isLocked, onAddObj
     if (objName.trim()) {
       onAddObject(objName.trim());
       setObjName('');
+      onToolSelect('OBJECT_SELECT');
     }
+  };
+
+  const handleZoom = (type: 'in' | 'out' | 'reset') => {
+    if (type === 'in') onZoomChange(Math.min(zoom + 0.1, 2));
+    if (type === 'out') onZoomChange(Math.max(zoom - 0.1, 0.5));
+    if (type === 'reset') onZoomChange(1);
   };
 
   return (
     <div className="space-y-4">
-      <Card className="w-full bg-white/80 backdrop-blur-sm border-primary/20">
-        <CardHeader className="p-4">
-          <CardTitle className="text-sm font-headline text-primary">
+      {/* Zoom Controls */}
+      <Card className="w-full bg-white border-primary/20 shadow-sm">
+        <CardContent className="p-3 flex items-center justify-between gap-2">
+          <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => handleZoom('out')} title="Thu nhỏ">
+            <ZoomOut className="w-4 h-4" />
+          </Button>
+          <Button variant="ghost" size="sm" className="h-8 text-xs font-bold" onClick={() => handleZoom('reset')}>
+            {Math.round(zoom * 100)}%
+          </Button>
+          <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => handleZoom('in')} title="Phóng to">
+            <ZoomIn className="w-4 h-4" />
+          </Button>
+          <Separator orientation="vertical" className="h-6" />
+          <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => handleZoom('reset')} title="Đặt lại">
+            <Maximize className="w-4 h-4" />
+          </Button>
+        </CardContent>
+      </Card>
+
+      <Card className="w-full bg-white border-primary/20 shadow-md">
+        <CardHeader className="p-4 bg-primary/5 border-b">
+          <CardTitle className="text-sm font-headline text-primary flex items-center gap-2">
+            {isLocked ? <Box className="w-4 h-4" /> : <PlusCircle className="w-4 h-4" />}
             {isLocked ? "Đồ vật & Nội thất" : "Cấu trúc phòng"}
           </CardTitle>
         </CardHeader>
-        <CardContent className="p-4 pt-0 flex flex-col gap-2">
+        <CardContent className="p-4 flex flex-col gap-3">
           {!isLocked ? (
-            <>
+            <div className="grid grid-cols-1 gap-2">
               {wallTools.map((tool) => (
                 <Button
                   key={tool.id}
@@ -70,50 +104,67 @@ export function Toolbox({ currentTool, onToolSelect, onClear, isLocked, onAddObj
                   </div>
                 </Button>
               ))}
-            </>
+            </div>
           ) : (
             <div className="space-y-4">
               <form onSubmit={handleAddObj} className="space-y-2">
                 <div className="flex gap-2">
                   <Input 
-                    placeholder="Tên đồ vật (vd: Bàn)" 
+                    placeholder="Tên đồ vật..." 
                     value={objName}
                     onChange={(e) => setObjName(e.target.value)}
                     className="h-9 text-xs"
                   />
-                  <Button type="submit" size="sm" className="bg-accent text-accent-foreground">
+                  <Button type="submit" size="sm" className="bg-accent text-accent-foreground shrink-0">
                     <Plus className="w-4 h-4" />
                   </Button>
                 </div>
               </form>
               
-              <Button
-                variant={currentTool === 'OBJECT_SELECT' ? 'default' : 'outline'}
-                className={cn(
-                  "justify-start gap-3 h-12 w-full",
-                  currentTool === 'OBJECT_SELECT' ? "bg-primary text-primary-foreground" : ""
-                )}
-                onClick={() => onToolSelect('OBJECT_SELECT')}
-              >
-                <Box className="w-5 h-5" />
-                <div className="flex flex-col items-start text-left">
-                  <span className="text-xs font-bold leading-none">Di chuyển đồ vật</span>
-                  <span className="text-[10px] opacity-70 leading-tight">Kéo thả trong phòng</span>
-                </div>
-              </Button>
+              <div className="grid grid-cols-1 gap-2">
+                <Button
+                  variant={currentTool === 'OBJECT_SELECT' ? 'default' : 'outline'}
+                  className={cn(
+                    "justify-start gap-3 h-12 w-full",
+                    currentTool === 'OBJECT_SELECT' ? "bg-primary text-primary-foreground shadow-sm" : ""
+                  )}
+                  onClick={() => onToolSelect('OBJECT_SELECT')}
+                >
+                  <Box className="w-5 h-5" />
+                  <div className="flex flex-col items-start text-left">
+                    <span className="text-xs font-bold leading-none">Di chuyển & Sửa</span>
+                    <span className="text-[10px] opacity-70 leading-tight">Kéo để dời hoặc dãn</span>
+                  </div>
+                </Button>
+
+                <Button
+                  variant={currentTool === 'DELETE_OBJECT' ? 'destructive' : 'outline'}
+                  className={cn(
+                    "justify-start gap-3 h-12 w-full",
+                    currentTool === 'DELETE_OBJECT' ? "bg-destructive text-destructive-foreground" : "text-destructive hover:bg-destructive/5"
+                  )}
+                  onClick={() => onToolSelect(currentTool === 'DELETE_OBJECT' ? 'OBJECT_SELECT' : 'DELETE_OBJECT')}
+                >
+                  <XCircle className="w-5 h-5" />
+                  <div className="flex flex-col items-start text-left">
+                    <span className="text-xs font-bold leading-none">Xóa đồ vật</span>
+                    <span className="text-[10px] opacity-70 leading-tight">Nhấp vào vật để xóa</span>
+                  </div>
+                </Button>
+              </div>
             </div>
           )}
           
-          <div className="pt-2 mt-2 border-t border-muted">
-            <Button
-              variant="destructive"
-              className="w-full gap-2 h-10 bg-red-50 text-red-600 hover:bg-red-100 border-red-200"
-              onClick={onClear}
-            >
-              <RefreshCw className="w-4 h-4" />
-              Làm mới hoàn toàn
-            </Button>
-          </div>
+          <Separator className="my-2" />
+          
+          <Button
+            variant="ghost"
+            className="w-full gap-2 h-10 text-muted-foreground hover:text-destructive hover:bg-destructive/5"
+            onClick={onClear}
+          >
+            <RefreshCw className="w-4 h-4" />
+            Làm mới hoàn toàn
+          </Button>
         </CardContent>
       </Card>
     </div>

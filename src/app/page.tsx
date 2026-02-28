@@ -16,10 +16,11 @@ export default function SmartClassCanvas() {
   const [currentTool, setCurrentTool] = useState<Tool>('POINT');
   const [isLocked, setIsLocked] = useState(false);
   const [hasLoaded, setHasLoaded] = useState(false);
+  const [zoom, setZoom] = useState(1);
 
   // Persistence
   useEffect(() => {
-    const saved = localStorage.getItem('smartclass_canvas_state_v2');
+    const saved = localStorage.getItem('smartclass_canvas_state_v3');
     if (saved) {
       try {
         const { points: p, lines: l, objects: o, isLocked: lock } = JSON.parse(saved);
@@ -37,7 +38,7 @@ export default function SmartClassCanvas() {
 
   useEffect(() => {
     if (hasLoaded) {
-      localStorage.setItem('smartclass_canvas_state_v2', JSON.stringify({ points, lines, objects, isLocked }));
+      localStorage.setItem('smartclass_canvas_state_v3', JSON.stringify({ points, lines, objects, isLocked }));
     }
   }, [points, lines, objects, isLocked, hasLoaded]);
 
@@ -48,6 +49,7 @@ export default function SmartClassCanvas() {
       setObjects([]);
       setIsLocked(false);
       setCurrentTool('POINT');
+      setZoom(1);
     }
   };
 
@@ -106,14 +108,16 @@ export default function SmartClassCanvas() {
             onToolSelect={setCurrentTool} 
             onClear={handleClear}
             isLocked={isLocked}
+            zoom={zoom}
+            onZoomChange={setZoom}
             onAddObject={(name) => {
               const newObj: RoomObject = {
                 id: crypto.randomUUID(),
                 name,
                 x: 120,
                 y: 120,
-                width: 80,
-                height: 60,
+                width: 120,
+                height: 80,
                 color: `hsl(${Math.random() * 360}, 70%, 80%)`
               };
               setObjects([...objects, newObj]);
@@ -132,9 +136,10 @@ export default function SmartClassCanvas() {
                 </>
               ) : (
                 <>
-                  <li>Nhập tên đồ vật và nhấn "Thêm".</li>
-                  <li>Kéo đồ vật để di chuyển trong phòng.</li>
-                  <li>Đồ vật không thể di chuyển ra ngoài tường.</li>
+                  <li>Sử dụng nút Zoom để nhìn rõ hơn.</li>
+                  <li>Kéo đồ vật để di chuyển.</li>
+                  <li>Kéo điểm ở góc đồ vật để thay đổi kích thước.</li>
+                  <li>Dùng công cụ Xóa để loại bỏ đồ vật.</li>
                 </>
               )}
             </ul>
@@ -142,32 +147,40 @@ export default function SmartClassCanvas() {
         </aside>
 
         {/* Center - Drawing Canvas */}
-        <section className="flex-1 p-8 bg-[#F0F1FB]/30 relative flex items-center justify-center overflow-auto">
-          <div className="w-full max-w-5xl">
-            <div className="mb-4 flex justify-between items-end">
+        <section className="flex-1 p-8 bg-[#F0F1FB]/30 relative flex items-center justify-center overflow-hidden">
+          <div className="w-full h-full flex flex-col items-center justify-center">
+            <div className="mb-4 w-full max-w-5xl flex justify-between items-end">
               <div>
-                <h2 className="text-lg font-headline font-bold mb-1">
+                <h2 className="text-lg font-headline font-bold mb-1 text-primary">
                   {isLocked ? "Bố trí nội thất" : "Thiết kế cấu trúc"}
                 </h2>
                 <p className="text-sm text-muted-foreground">
-                  {isLocked ? "Kéo thả các đồ vật vào vị trí tối ưu" : "Phác thảo cấu trúc tường phòng học của bạn"}
+                  {isLocked ? "Sắp xếp không gian học tập khoa học" : "Phác thảo tường bao quanh phòng học"}
                 </p>
               </div>
               {isLocked && (
-                <Badge className="bg-primary/10 text-primary border-primary/20 flex gap-1.5 items-center">
-                  <Lock className="w-3 h-3" /> Cấu trúc đã khóa
-                </Badge>
+                <div className="flex gap-2">
+                   <Badge className="bg-primary/10 text-primary border-primary/20 flex gap-1.5 items-center">
+                    Zoom: {Math.round(zoom * 100)}%
+                  </Badge>
+                  <Badge className="bg-primary/10 text-primary border-primary/20 flex gap-1.5 items-center">
+                    <Lock className="w-3 h-3" /> Cấu trúc đã khóa
+                  </Badge>
+                </div>
               )}
             </div>
-            <CanvasGrid 
-              points={points} 
-              lines={lines} 
-              objects={objects}
-              tool={currentTool}
-              isLocked={isLocked}
-              onUpdate={(p, l) => { setPoints(p); setLines(l); }}
-              onUpdateObjects={setObjects}
-            />
+            <div className="w-full max-w-5xl h-[650px] overflow-auto border-4 border-white rounded-2xl shadow-2xl bg-white/40 backdrop-blur-sm relative">
+              <CanvasGrid 
+                points={points} 
+                lines={lines} 
+                objects={objects}
+                tool={currentTool}
+                isLocked={isLocked}
+                zoom={zoom}
+                onUpdate={(p, l) => { setPoints(p); setLines(l); }}
+                onUpdateObjects={setObjects}
+              />
+            </div>
           </div>
         </section>
 
@@ -185,7 +198,7 @@ export default function SmartClassCanvas() {
           <span>Đồ vật: {objects.length}</span>
         </div>
         <div>
-          <span>SmartClass Canvas v1.1 &copy; 2024</span>
+          <span>SmartClass Canvas v1.2 &copy; 2024</span>
         </div>
       </footer>
     </div>
