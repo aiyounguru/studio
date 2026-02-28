@@ -14,7 +14,10 @@ import {
   ZoomIn,
   ZoomOut,
   Maximize,
-  XCircle
+  XCircle,
+  Square,
+  DoorOpen,
+  Hand
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
@@ -37,8 +40,10 @@ export function Toolbox({ currentTool, onToolSelect, onClear, isLocked, zoom, on
   const wallTools = [
     { id: 'POINT' as Tool, icon: PlusCircle, label: 'Thêm điểm', desc: 'Nhấp vào lưới' },
     { id: 'LINE' as Tool, icon: Link2, label: 'Nối tường', desc: 'Chọn 2 điểm' },
+    { id: 'WINDOW' as Tool, icon: Square, label: 'Cửa sổ', desc: 'Kéo trên tường' },
+    { id: 'DOOR' as Tool, icon: DoorOpen, label: 'Cửa ra vào', desc: 'Kéo trên tường' },
     { id: 'DELETE_POINT' as Tool, icon: Eraser, label: 'Xóa điểm', desc: 'Nhấp để xóa' },
-    { id: 'DELETE_LINE' as Tool, icon: Trash2, label: 'Xóa tường', desc: 'Nhấp vào đường' },
+    { id: 'DELETE_OPENING' as Tool, icon: Trash2, label: 'Xóa ô cửa', desc: 'Nhấp vào cửa' },
   ];
 
   const handleAddObj = (e: React.FormEvent) => {
@@ -51,28 +56,34 @@ export function Toolbox({ currentTool, onToolSelect, onClear, isLocked, zoom, on
   };
 
   const handleZoom = (type: 'in' | 'out' | 'reset') => {
-    if (type === 'in') onZoomChange(Math.min(zoom + 0.1, 2));
+    if (type === 'in') onZoomChange(Math.min(zoom + 0.1, 3));
     if (type === 'out') onZoomChange(Math.max(zoom - 0.1, 0.5));
     if (type === 'reset') onZoomChange(1);
   };
 
   return (
     <div className="space-y-4">
-      {/* Zoom Controls */}
+      {/* Zoom & Navigation Controls */}
       <Card className="w-full bg-white border-primary/20 shadow-sm">
         <CardContent className="p-3 flex items-center justify-between gap-2">
+          <Button 
+            variant={currentTool === 'PAN' ? 'default' : 'outline'} 
+            size="icon" 
+            className="h-8 w-8" 
+            onClick={() => onToolSelect('PAN')} 
+            title="Di chuyển màn hình"
+          >
+            <Hand className="w-4 h-4" />
+          </Button>
+          <Separator orientation="vertical" className="h-6" />
           <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => handleZoom('out')} title="Thu nhỏ">
             <ZoomOut className="w-4 h-4" />
           </Button>
-          <Button variant="ghost" size="sm" className="h-8 text-xs font-bold" onClick={() => handleZoom('reset')}>
+          <Button variant="ghost" size="sm" className="h-8 text-xs font-bold px-1" onClick={() => handleZoom('reset')}>
             {Math.round(zoom * 100)}%
           </Button>
           <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => handleZoom('in')} title="Phóng to">
             <ZoomIn className="w-4 h-4" />
-          </Button>
-          <Separator orientation="vertical" className="h-6" />
-          <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => handleZoom('reset')} title="Đặt lại">
-            <Maximize className="w-4 h-4" />
           </Button>
         </CardContent>
       </Card>
@@ -92,15 +103,14 @@ export function Toolbox({ currentTool, onToolSelect, onClear, isLocked, zoom, on
                   key={tool.id}
                   variant={currentTool === tool.id ? 'default' : 'outline'}
                   className={cn(
-                    "justify-start gap-3 h-12 w-full",
-                    currentTool === tool.id ? "bg-primary text-primary-foreground shadow-lg" : "hover:border-primary/50"
+                    "justify-start gap-3 h-10 w-full",
+                    currentTool === tool.id ? "bg-primary text-primary-foreground shadow-sm" : "hover:border-primary/50"
                   )}
                   onClick={() => onToolSelect(tool.id)}
                 >
-                  <tool.icon className="w-5 h-5" />
+                  <tool.icon className="w-4 h-4" />
                   <div className="flex flex-col items-start text-left">
-                    <span className="text-xs font-bold leading-none">{tool.label}</span>
-                    <span className="text-[10px] opacity-70 leading-tight">{tool.desc}</span>
+                    <span className="text-[11px] font-bold leading-none">{tool.label}</span>
                   </div>
                 </Button>
               ))}

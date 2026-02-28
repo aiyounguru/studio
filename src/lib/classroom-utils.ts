@@ -1,6 +1,6 @@
-import { Point, Line } from "@/types/canvas";
+import { Point, Line, Opening } from "@/types/canvas";
 
-export function generateLayoutDescription(points: Point[], lines: Line[]): string {
+export function generateLayoutDescription(points: Point[], lines: Line[], openings?: Opening[]): string {
   if (points.length === 0) return "Không có bản vẽ nào.";
 
   const pointsText = points
@@ -17,5 +17,12 @@ export function generateLayoutDescription(points: Point[], lines: Line[]): strin
     .filter(Boolean)
     .join("; ");
 
-  return `Bản vẽ lớp học bao gồm các điểm: ${pointsText}. Các bức tường: ${linesText}. Đơn vị tính là ô lưới (40px mỗi ô).`;
+  let openingsText = "";
+  if (openings && openings.length > 0) {
+    openingsText = openings.map(o => 
+      `${o.type === 'WINDOW' ? 'Cửa sổ' : 'Cửa ra vào'} từ (${o.startX}, ${o.startY}) đến (${o.endX}, ${o.endY})`
+    ).join("; ");
+  }
+
+  return `Bản vẽ lớp học bao gồm các điểm: ${pointsText}. Các bức tường: ${linesText}. ${openingsText ? `Các ô cửa: ${openingsText}.` : ''} Đơn vị tính là ô lưới (40px mỗi ô).`;
 }

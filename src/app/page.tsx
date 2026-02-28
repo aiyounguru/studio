@@ -4,8 +4,8 @@ import React, { useState, useEffect } from 'react';
 import { CanvasGrid } from '@/components/canvas/CanvasGrid';
 import { Toolbox } from '@/components/canvas/Toolbox';
 import { AiFeedback } from '@/components/ai/AiFeedback';
-import { Point, Line, Tool, RoomObject } from '@/types/canvas';
-import { Layout, Palette, Home, Info, HelpCircle, Lock, Unlock, CheckCircle2 } from 'lucide-react';
+import { Point, Line, Tool, RoomObject, Opening } from '@/types/canvas';
+import { Layout, Palette, Home, Info, HelpCircle, Lock, Unlock, CheckCircle2, Hand } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
@@ -13,22 +13,25 @@ export default function SmartClassCanvas() {
   const [points, setPoints] = useState<Point[]>([]);
   const [lines, setLines] = useState<Line[]>([]);
   const [objects, setObjects] = useState<RoomObject[]>([]);
+  const [openings, setOpenings] = useState<Opening[]>([]);
   const [currentTool, setCurrentTool] = useState<Tool>('POINT');
   const [isLocked, setIsLocked] = useState(false);
   const [hasLoaded, setHasLoaded] = useState(false);
   const [zoom, setZoom] = useState(1);
+  const [viewOffset, setViewOffset] = useState({ x: 0, y: 0 });
 
   // Persistence
   useEffect(() => {
-    const saved = localStorage.getItem('smartclass_canvas_state_v3');
+    const saved = localStorage.getItem('smartclass_canvas_state_v4');
     if (saved) {
       try {
-        const { points: p, lines: l, objects: o, isLocked: lock } = JSON.parse(saved);
-        setPoints(p || []);
-        setLines(l || []);
-        setObjects(o || []);
-        setIsLocked(lock || false);
-        if (lock) setCurrentTool('OBJECT_SELECT');
+        const data = JSON.parse(saved);
+        setPoints(data.points || []);
+        setLines(data.lines || []);
+        setObjects(data.objects || []);
+        setOpenings(data.openings || []);
+        setIsLocked(data.isLocked || false);
+        if (data.isLocked) setCurrentTool('OBJECT_SELECT');
       } catch (e) {
         console.error("Failed to load saved state", e);
       }
@@ -38,18 +41,22 @@ export default function SmartClassCanvas() {
 
   useEffect(() => {
     if (hasLoaded) {
-      localStorage.setItem('smartclass_canvas_state_v3', JSON.stringify({ points, lines, objects, isLocked }));
+      localStorage.setItem('smartclass_canvas_state_v4', JSON.stringify({ 
+        points, lines, objects, openings, isLocked 
+      }));
     }
-  }, [points, lines, objects, isLocked, hasLoaded]);
+  }, [points, lines, objects, openings, isLocked, hasLoaded]);
 
   const handleClear = () => {
     if (confirm("Bạn có chắc chắn muốn xóa tất cả bản vẽ?")) {
       setPoints([]);
       setLines([]);
       setObjects([]);
+      setOpenings([]);
       setIsLocked(false);
       setCurrentTool('POINT');
       setZoom(1);
+      setViewOffset({ x: 0, y: 0 });
     }
   };
 
@@ -131,15 +138,15 @@ export default function SmartClassCanvas() {
             <ul className="text-[11px] text-muted-foreground space-y-2 list-disc pl-4 leading-relaxed">
               {!isLocked ? (
                 <>
-                  <li>Vẽ cấu trúc tường trước khi thêm đồ vật.</li>
-                  <li>Nhấp "Hoàn thành" để bắt đầu đặt nội thất.</li>
+                  <li>Vẽ cấu trúc tường trước.</li>
+                  <li>Sử dụng công cụ Cửa sổ/Cửa đi để vẽ lên tường.</li>
+                  <li>Nhấp "Hoàn thành" để chuyển sang nội thất.</li>
                 </>
               ) : (
                 <>
-                  <li>Sử dụng nút Zoom để nhìn rõ hơn.</li>
-                  <li>Kéo đồ vật để di chuyển.</li>
-                  <li>Kéo điểm ở góc đồ vật để thay đổi kích thước.</li>
-                  <li>Dùng công cụ Xóa để loại bỏ đồ vật.</li>
+                  <li>Dùng công cụ Pan (Bàn tay) để di chuyển xung quanh khi phóng to.</li>
+                  <li>Đồ vật sẽ không thể chồng lấp hoặc ra ngoài phòng.</li>
+                  <li>Kéo góc dưới để thay đổi kích thước đồ vật.</li>
                 </>
               )}
             </ul>
@@ -155,30 +162,34 @@ export default function SmartClassCanvas() {
                   {isLocked ? "Bố trí nội thất" : "Thiết kế cấu trúc"}
                 </h2>
                 <p className="text-sm text-muted-foreground">
-                  {isLocked ? "Sắp xếp không gian học tập khoa học" : "Phác thảo tường bao quanh phòng học"}
+                  {isLocked ? "Sắp xếp không gian học tập khoa học" : "Phác thảo tường và các ô cửa"}
                 </p>
               </div>
-              {isLocked && (
-                <div className="flex gap-2">
-                   <Badge className="bg-primary/10 text-primary border-primary/20 flex gap-1.5 items-center">
-                    Zoom: {Math.round(zoom * 100)}%
-                  </Badge>
+              <div className="flex gap-2">
+                 <Badge className="bg-primary/10 text-primary border-primary/20 flex gap-1.5 items-center">
+                  Zoom: {Math.round(zoom * 100)}%
+                </Badge>
+                {isLocked && (
                   <Badge className="bg-primary/10 text-primary border-primary/20 flex gap-1.5 items-center">
                     <Lock className="w-3 h-3" /> Cấu trúc đã khóa
                   </Badge>
-                </div>
-              )}
+                )}
+              </div>
             </div>
-            <div className="w-full max-w-5xl h-[650px] overflow-auto border-4 border-white rounded-2xl shadow-2xl bg-white/40 backdrop-blur-sm relative">
+            <div className="w-full max-w-5xl h-[650px] overflow-hidden border-4 border-white rounded-2xl shadow-2xl bg-white/40 backdrop-blur-sm relative cursor-crosshair">
               <CanvasGrid 
                 points={points} 
                 lines={lines} 
                 objects={objects}
+                openings={openings}
                 tool={currentTool}
                 isLocked={isLocked}
                 zoom={zoom}
+                viewOffset={viewOffset}
+                onViewOffsetChange={setViewOffset}
                 onUpdate={(p, l) => { setPoints(p); setLines(l); }}
                 onUpdateObjects={setObjects}
+                onUpdateOpenings={setOpenings}
               />
             </div>
           </div>
@@ -195,10 +206,10 @@ export default function SmartClassCanvas() {
         <div className="flex items-center gap-4">
           <span>Trạng thái: {isLocked ? "Chế độ nội thất" : "Chế độ xây dựng"}</span>
           <span className="w-1 h-1 rounded-full bg-muted" />
-          <span>Đồ vật: {objects.length}</span>
+          <span>Đồ vật: {objects.length} | Ô cửa: {openings.length}</span>
         </div>
         <div>
-          <span>SmartClass Canvas v1.2 &copy; 2024</span>
+          <span>SmartClass Canvas v1.3 &copy; 2024</span>
         </div>
       </footer>
     </div>

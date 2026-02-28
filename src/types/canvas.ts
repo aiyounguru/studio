@@ -10,6 +10,17 @@ export type Line = {
   end: number;   // Index in points array
 };
 
+export type OpeningType = 'WINDOW' | 'DOOR';
+
+export type Opening = {
+  id: string;
+  type: OpeningType;
+  startX: number;
+  startY: number;
+  endX: number;
+  endY: number;
+};
+
 export type RoomObject = {
   id: string;
   name: string;
@@ -20,4 +31,14 @@ export type RoomObject = {
   color: string;
 };
 
-export type Tool = 'POINT' | 'LINE' | 'DELETE_POINT' | 'DELETE_LINE' | 'OBJECT_SELECT' | 'DELETE_OBJECT';
+export type Tool = 
+  | 'POINT' 
+  | 'LINE' 
+  | 'DELETE_POINT' 
+  | 'DELETE_LINE' 
+  | 'WINDOW' 
+  | 'DOOR' 
+  | 'DELETE_OPENING'
+  | 'OBJECT_SELECT' 
+  | 'DELETE_OBJECT' 
+  | 'PAN';

@@ -1,43 +1,52 @@
 "use client";
 
-import React, { useState, useRef } from 'react';
-import { Point, Line, Tool, RoomObject } from '@/types/canvas';
+import React, { useState, useRef, useEffect } from 'react';
+import { Point, Line, Tool, RoomObject, Opening } from '@/types/canvas';
 import { cn } from '@/lib/utils';
 
 interface CanvasGridProps {
   points: Point[];
   lines: Line[];
   objects: RoomObject[];
+  openings: Opening[];
   tool: Tool;
   isLocked: boolean;
   zoom: number;
+  viewOffset: { x: number, y: number };
+  onViewOffsetChange: (offset: { x: number, y: number }) => void;
   onUpdate: (points: Point[], lines: Line[]) => void;
   onUpdateObjects: (objects: RoomObject[]) => void;
+  onUpdateOpenings: (openings: Opening[]) => void;
 }
 
 const GRID_SIZE = 40;
 
-export function CanvasGrid({ points, lines, objects, tool, isLocked, zoom, onUpdate, onUpdateObjects }: CanvasGridProps) {
+export function CanvasGrid({ 
+  points, lines, objects, openings, tool, isLocked, zoom, viewOffset,
+  onViewOffsetChange, onUpdate, onUpdateObjects, onUpdateOpenings 
+}: CanvasGridProps) {
   const [draggingObjectId, setDraggingObjectId] = useState<string | null>(null);
   const [resizingObjectId, setResizingObjectId] = useState<string | null>(null);
+  const [panning, setPanning] = useState(false);
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const [activePointIndex, setActivePointIndex] = useState<number | null>(null);
+  const [drawingOpening, setDrawingOpening] = useState<{ startX: number, startY: number, endX: number, endY: number } | null>(null);
   const containerRef = useRef<SVGSVGElement>(null);
-
-  const getSnappedCoords = (clientX: number, clientY: number) => {
-    if (!containerRef.current) return { x: 0, y: 0 };
-    const rect = containerRef.current.getBoundingClientRect();
-    const x = Math.round(((clientX - rect.left) / zoom) / GRID_SIZE) * GRID_SIZE;
-    const y = Math.round(((clientY - rect.top) / zoom) / GRID_SIZE) * GRID_SIZE;
-    return { x, y };
-  };
 
   const getExactCoords = (clientX: number, clientY: number) => {
     if (!containerRef.current) return { x: 0, y: 0 };
     const rect = containerRef.current.getBoundingClientRect();
     return { 
-      x: (clientX - rect.left) / zoom, 
-      y: (clientY - rect.top) / zoom 
+      x: (clientX - rect.left) / zoom - viewOffset.x, 
+      y: (clientY - rect.top) / zoom - viewOffset.y 
+    };
+  };
+
+  const getSnappedCoords = (clientX: number, clientY: number) => {
+    const coords = getExactCoords(clientX, clientY);
+    return {
+      x: Math.round(coords.x / GRID_SIZE) * GRID_SIZE,
+      y: Math.round(coords.y / GRID_SIZE) * GRID_SIZE
     };
   };
 
@@ -53,38 +62,63 @@ export function CanvasGrid({ points, lines, objects, tool, isLocked, zoom, onUpd
     };
   };
 
+  const isOverlap = (rect1: {x: number, y: number, w: number, h: number}, rect2: {x: number, y: number, w: number, h: number}) => {
+    return !(rect1.x + rect1.w <= rect2.x || 
+             rect1.x >= rect2.x + rect2.w || 
+             rect1.y + rect1.h <= rect2.y || 
+             rect1.y >= rect2.y + rect2.h);
+  };
+
   const handleCanvasMouseDown = (e: React.MouseEvent) => {
-    if (!isLocked) return;
-    
     const { x, y } = getExactCoords(e.clientX, e.clientY);
-    
-    // Check if clicked on an object (from top to bottom)
-    const clickedObj = [...objects].reverse().find(obj => 
-      x >= obj.x && x <= obj.x + obj.width && 
-      y >= obj.y && y <= obj.y + obj.height
-    );
 
-    if (clickedObj) {
-      if (tool === 'DELETE_OBJECT') {
-        onUpdateObjects(objects.filter(o => o.id !== clickedObj.id));
-        return;
+    // Pan Tool or Middle Click
+    if (tool === 'PAN' || e.button === 1) {
+      setPanning(true);
+      setDragOffset({ x: e.clientX, y: e.clientY });
+      return;
+    }
+
+    if (isLocked) {
+      const clickedObj = [...objects].reverse().find(obj => 
+        x >= obj.x && x <= obj.x + obj.width && 
+        y >= obj.y && y <= obj.y + obj.height
+      );
+
+      if (clickedObj) {
+        if (tool === 'DELETE_OBJECT') {
+          onUpdateObjects(objects.filter(o => o.id !== clickedObj.id));
+          return;
+        }
+
+        const handleSize = 20 / zoom;
+        const isResizeHandle = x >= (clickedObj.x + clickedObj.width - handleSize) && 
+                               y >= (clickedObj.y + clickedObj.height - handleSize);
+
+        if (isResizeHandle) {
+          setResizingObjectId(clickedObj.id);
+        } else if (tool === 'OBJECT_SELECT') {
+          setDraggingObjectId(clickedObj.id);
+          setDragOffset({ x: x - clickedObj.x, y: y - clickedObj.y });
+        }
       }
-
-      // Check if clicked on resize handle (bottom-right area)
-      const handleSize = 15;
-      const isResizeHandle = x >= (clickedObj.x + clickedObj.width - handleSize) && 
-                             y >= (clickedObj.y + clickedObj.height - handleSize);
-
-      if (isResizeHandle) {
-        setResizingObjectId(clickedObj.id);
-      } else if (tool === 'OBJECT_SELECT') {
-        setDraggingObjectId(clickedObj.id);
-        setDragOffset({ x: x - clickedObj.x, y: y - clickedObj.y });
+    } else {
+      if (tool === 'WINDOW' || tool === 'DOOR') {
+        const snapped = getSnappedCoords(e.clientX, e.clientY);
+        setDrawingOpening({ startX: snapped.x, startY: snapped.y, endX: snapped.x, endY: snapped.y });
       }
     }
   };
 
   const handleCanvasMouseMove = (e: React.MouseEvent) => {
+    if (panning) {
+      const dx = (e.clientX - dragOffset.x) / zoom;
+      const dy = (e.clientY - dragOffset.y) / zoom;
+      onViewOffsetChange({ x: viewOffset.x + dx, y: viewOffset.y + dy });
+      setDragOffset({ x: e.clientX, y: e.clientY });
+      return;
+    }
+
     if (draggingObjectId) {
       const { x, y } = getExactCoords(e.clientX, e.clientY);
       const bounds = getRoomBounds();
@@ -94,10 +128,18 @@ export function CanvasGrid({ points, lines, objects, tool, isLocked, zoom, onUpd
           let newX = x - dragOffset.x;
           let newY = y - dragOffset.y;
 
-          // Constraints
+          // Wall Constraints
           newX = Math.max(bounds.minX, Math.min(bounds.maxX - obj.width, newX));
           newY = Math.max(bounds.minY, Math.min(bounds.maxY - obj.height, newY));
 
+          // Object Collision
+          const otherObjects = objects.filter(o => o.id !== draggingObjectId);
+          const currentRect = { x: newX, y: newY, w: obj.width, h: obj.height };
+          const hasCollision = otherObjects.some(other => 
+            isOverlap(currentRect, { x: other.x, y: other.y, w: other.width, h: other.height })
+          );
+
+          if (hasCollision) return obj; // Prevent move if overlaps
           return { ...obj, x: newX, y: newY };
         }
         return obj;
@@ -115,20 +157,46 @@ export function CanvasGrid({ points, lines, objects, tool, isLocked, zoom, onUpd
           newWidth = Math.min(newWidth, bounds.maxX - obj.x);
           newHeight = Math.min(newHeight, bounds.maxY - obj.y);
 
+          // Object Collision during resize
+          const otherObjects = objects.filter(o => o.id !== resizingObjectId);
+          const currentRect = { x: obj.x, y: obj.y, w: newWidth, h: newHeight };
+          const hasCollision = otherObjects.some(other => 
+            isOverlap(currentRect, { x: other.x, y: other.y, w: other.width, h: other.height })
+          );
+
+          if (hasCollision) return obj;
           return { ...obj, width: newWidth, height: newHeight };
         }
         return obj;
       }));
+    } else if (drawingOpening) {
+      const snapped = getSnappedCoords(e.clientX, e.clientY);
+      setDrawingOpening({ ...drawingOpening, endX: snapped.x, endY: snapped.y });
     }
   };
 
   const handleCanvasMouseUp = () => {
+    if (drawingOpening && (tool === 'WINDOW' || tool === 'DOOR')) {
+      const length = Math.sqrt(Math.pow(drawingOpening.endX - drawingOpening.startX, 2) + Math.pow(drawingOpening.endY - drawingOpening.startY, 2));
+      if (length > 10) {
+        onUpdateOpenings([...openings, {
+          id: crypto.randomUUID(),
+          type: tool as any,
+          startX: drawingOpening.startX,
+          startY: drawingOpening.startY,
+          endX: drawingOpening.endX,
+          endY: drawingOpening.endY
+        }]);
+      }
+    }
     setDraggingObjectId(null);
     setResizingObjectId(null);
+    setPanning(false);
+    setDrawingOpening(null);
   };
 
   const handleCanvasClick = (e: React.MouseEvent) => {
-    if (isLocked) return;
+    if (isLocked || panning) return;
     const { x, y } = getSnappedCoords(e.clientX, e.clientY);
 
     if (tool === 'POINT') {
@@ -177,17 +245,18 @@ export function CanvasGrid({ points, lines, objects, tool, isLocked, zoom, onUpd
         ref={containerRef}
         width="2000"
         height="1500"
-        className="canvas-grid origin-top-left"
-        style={{ transform: `scale(${zoom})`, transition: draggingObjectId || resizingObjectId ? 'none' : 'transform 0.1s ease-out' }}
+        className={cn("canvas-grid origin-top-left bg-white", tool === 'PAN' ? 'cursor-grab active:cursor-grabbing' : 'cursor-crosshair')}
+        style={{ transform: `scale(${zoom}) translate(${viewOffset.x}px, ${viewOffset.y}px)` }}
         onClick={handleCanvasClick}
         onMouseDown={handleCanvasMouseDown}
         onMouseMove={handleCanvasMouseMove}
         onMouseUp={handleCanvasMouseUp}
         onMouseLeave={handleCanvasMouseUp}
+        onContextMenu={(e) => e.preventDefault()}
       >
         <defs>
           <pattern id="smallGrid" width="40" height="40" patternUnits="userSpaceOnUse">
-            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="hsl(var(--muted-foreground) / 0.15)" strokeWidth="0.5" />
+            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="hsl(var(--muted-foreground) / 0.1)" strokeWidth="0.5" />
           </pattern>
         </defs>
         <rect width="100%" height="100%" fill="url(#smallGrid)" />
@@ -204,7 +273,7 @@ export function CanvasGrid({ points, lines, objects, tool, isLocked, zoom, onUpd
               y1={p1.y}
               x2={p2.x}
               y2={p2.y}
-              stroke={!isLocked && tool === 'DELETE_LINE' ? 'hsl(var(--destructive))' : 'hsl(var(--primary))'}
+              stroke="hsl(var(--primary))"
               strokeWidth="6"
               strokeLinecap="round"
               className={cn("transition-colors", !isLocked && tool === 'DELETE_LINE' ? "hover:stroke-destructive cursor-pointer" : "")}
@@ -213,18 +282,48 @@ export function CanvasGrid({ points, lines, objects, tool, isLocked, zoom, onUpd
           );
         })}
 
+        {/* Openings (Windows/Doors) */}
+        {openings.map((opening) => (
+          <line
+            key={opening.id}
+            x1={opening.startX}
+            y1={opening.startY}
+            x2={opening.endX}
+            y2={opening.endY}
+            stroke={opening.type === 'WINDOW' ? '#22d3ee' : '#78350f'}
+            strokeWidth="10"
+            strokeLinecap="butt"
+            className={cn("cursor-pointer", tool === 'DELETE_OPENING' ? 'hover:stroke-destructive' : '')}
+            onClick={(e) => { e.stopPropagation(); if (tool === 'DELETE_OPENING') onUpdateOpenings(openings.filter(o => o.id !== opening.id)); }}
+          />
+        ))}
+
+        {/* Drawing Preview for Opening */}
+        {drawingOpening && (
+           <line
+           x1={drawingOpening.startX}
+           y1={drawingOpening.startY}
+           x2={drawingOpening.endX}
+           y2={drawingOpening.endY}
+           stroke={tool === 'WINDOW' ? '#22d3ee' : '#78350f'}
+           strokeWidth="8"
+           strokeDasharray="5,5"
+         />
+        )}
+
         {/* Objects */}
         {objects.map((obj) => (
           <g 
             key={obj.id} 
+            style={{ transform: `translate(${obj.x}px, ${obj.y}px)` }}
             className={cn(
-              "select-none transition-transform", 
+              "select-none", 
               isLocked && tool === 'OBJECT_SELECT' ? "cursor-move" : isLocked && tool === 'DELETE_OBJECT' ? "cursor-pointer hover:opacity-70" : ""
             )}
           >
             <rect
-              x={obj.x}
-              y={obj.y}
+              x="0"
+              y="0"
               width={obj.width}
               height={obj.height}
               fill={obj.color}
@@ -234,8 +333,8 @@ export function CanvasGrid({ points, lines, objects, tool, isLocked, zoom, onUpd
               className="drop-shadow-md"
             />
             <text
-              x={obj.x + obj.width / 2}
-              y={obj.y + obj.height / 2}
+              x={obj.width / 2}
+              y={obj.height / 2}
               textAnchor="middle"
               dominantBaseline="middle"
               className="text-[12px] font-bold fill-primary pointer-events-none uppercase"
@@ -246,9 +345,9 @@ export function CanvasGrid({ points, lines, objects, tool, isLocked, zoom, onUpd
             {/* Resize handle */}
             {isLocked && tool === 'OBJECT_SELECT' && (
               <circle
-                cx={obj.x + obj.width}
-                cy={obj.y + obj.height}
-                r="6"
+                cx={obj.width}
+                cy={obj.height}
+                r={8 / zoom}
                 fill="hsl(var(--primary))"
                 className="cursor-nwse-resize hover:fill-accent transition-colors"
               />
@@ -259,11 +358,11 @@ export function CanvasGrid({ points, lines, objects, tool, isLocked, zoom, onUpd
         {/* Build mode points */}
         {!isLocked && points.map((point, index) => (
           <g key={point.id} className="cursor-pointer" onClick={(e) => handlePointClick(e, index)}>
-            <circle cx={point.x} cy={point.y} r="15" fill="transparent" />
+            <circle cx={point.x} cy={point.y} r={15 / zoom} fill="transparent" />
             <circle
               cx={point.x}
               cy={point.y}
-              r={activePointIndex === index ? 8 : 6}
+              r={6 / zoom}
               fill={activePointIndex === index ? 'hsl(var(--accent))' : 'hsl(var(--primary))'}
               className={cn(tool === 'DELETE_POINT' ? "hover:fill-destructive" : "hover:fill-accent")}
             />
