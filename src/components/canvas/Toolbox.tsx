@@ -13,7 +13,6 @@ import {
   Plus,
   ZoomIn,
   ZoomOut,
-  Maximize,
   XCircle,
   Square,
   DoorOpen,
@@ -69,8 +68,8 @@ export function Toolbox({ currentTool, onToolSelect, onClear, isLocked, zoom, on
           <Button 
             variant={currentTool === 'PAN' ? 'default' : 'outline'} 
             size="icon" 
-            className="h-8 w-8" 
-            onClick={() => onToolSelect('PAN')} 
+            className={cn("h-8 w-8", currentTool === 'PAN' && "bg-primary text-primary-foreground")} 
+            onClick={() => onToolSelect(currentTool === 'PAN' ? (isLocked ? 'OBJECT_SELECT' : 'POINT') : 'PAN')} 
             title="Di chuyển màn hình"
           >
             <Hand className="w-4 h-4" />
@@ -102,6 +101,7 @@ export function Toolbox({ currentTool, onToolSelect, onClear, isLocked, zoom, on
                 <Button
                   key={tool.id}
                   variant={currentTool === tool.id ? 'default' : 'outline'}
+                  disabled={currentTool === 'PAN'}
                   className={cn(
                     "justify-start gap-3 h-10 w-full",
                     currentTool === tool.id ? "bg-primary text-primary-foreground shadow-sm" : "hover:border-primary/50"
@@ -122,10 +122,11 @@ export function Toolbox({ currentTool, onToolSelect, onClear, isLocked, zoom, on
                   <Input 
                     placeholder="Tên đồ vật..." 
                     value={objName}
+                    disabled={currentTool === 'PAN'}
                     onChange={(e) => setObjName(e.target.value)}
                     className="h-9 text-xs"
                   />
-                  <Button type="submit" size="sm" className="bg-accent text-accent-foreground shrink-0">
+                  <Button type="submit" size="sm" disabled={currentTool === 'PAN'} className="bg-accent text-accent-foreground shrink-0">
                     <Plus className="w-4 h-4" />
                   </Button>
                 </div>
@@ -134,6 +135,7 @@ export function Toolbox({ currentTool, onToolSelect, onClear, isLocked, zoom, on
               <div className="grid grid-cols-1 gap-2">
                 <Button
                   variant={currentTool === 'OBJECT_SELECT' ? 'default' : 'outline'}
+                  disabled={currentTool === 'PAN'}
                   className={cn(
                     "justify-start gap-3 h-12 w-full",
                     currentTool === 'OBJECT_SELECT' ? "bg-primary text-primary-foreground shadow-sm" : ""
@@ -149,6 +151,7 @@ export function Toolbox({ currentTool, onToolSelect, onClear, isLocked, zoom, on
 
                 <Button
                   variant={currentTool === 'DELETE_OBJECT' ? 'destructive' : 'outline'}
+                  disabled={currentTool === 'PAN'}
                   className={cn(
                     "justify-start gap-3 h-12 w-full",
                     currentTool === 'DELETE_OBJECT' ? "bg-destructive text-destructive-foreground" : "text-destructive hover:bg-destructive/5"

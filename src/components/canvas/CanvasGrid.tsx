@@ -29,8 +29,8 @@ export function CanvasGrid({
   const [resizingObjectId, setResizingObjectId] = useState<string | null>(null);
   const [panning, setPanning] = useState(false);
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
-  const [activePointIndex, setActivePointIndex] = useState<number | null>(null);
   const [drawingOpening, setDrawingOpening] = useState<{ startX: number, startY: number, endX: number, endY: number } | null>(null);
+  const [activePointIndex, setActivePointIndex] = useState<number | null>(null);
   const containerRef = useRef<SVGSVGElement>(null);
 
   const getExactCoords = (clientX: number, clientY: number) => {
@@ -51,7 +51,7 @@ export function CanvasGrid({
   };
 
   const getRoomBounds = () => {
-    if (points.length === 0) return { minX: 0, minY: 0, maxX: 3000, maxY: 3000 };
+    if (points.length === 0) return { minX: 0, minY: 0, maxX: 2000, maxY: 1500 };
     const xs = points.map(p => p.x);
     const ys = points.map(p => p.y);
     return {
@@ -72,7 +72,7 @@ export function CanvasGrid({
   const handleCanvasMouseDown = (e: React.MouseEvent) => {
     const { x, y } = getExactCoords(e.clientX, e.clientY);
 
-    // Pan Tool or Middle Click
+    // Pan Tool logic
     if (tool === 'PAN' || e.button === 1) {
       setPanning(true);
       setDragOffset({ x: e.clientX, y: e.clientY });
@@ -128,9 +128,10 @@ export function CanvasGrid({
           let newX = x - dragOffset.x;
           let newY = y - dragOffset.y;
 
-          // Wall Constraints
-          newX = Math.max(bounds.minX, Math.min(bounds.maxX - obj.width, newX));
-          newY = Math.max(bounds.minY, Math.min(bounds.maxY - obj.height, newY));
+          // Wall Constraints (Enhanced to prevent "leak" at corners)
+          // We add a small buffer (1px) to ensure objects stay strictly inside
+          newX = Math.max(bounds.minX + 1, Math.min(bounds.maxX - obj.width - 1, newX));
+          newY = Math.max(bounds.minY + 1, Math.min(bounds.maxY - obj.height - 1, newY));
 
           // Object Collision
           const otherObjects = objects.filter(o => o.id !== draggingObjectId);
@@ -139,7 +140,7 @@ export function CanvasGrid({
             isOverlap(currentRect, { x: other.x, y: other.y, w: other.width, h: other.height })
           );
 
-          if (hasCollision) return obj; // Prevent move if overlaps
+          if (hasCollision) return obj;
           return { ...obj, x: newX, y: newY };
         }
         return obj;
@@ -154,8 +155,8 @@ export function CanvasGrid({
           let newHeight = Math.max(40, y - obj.y);
 
           // Constraints
-          newWidth = Math.min(newWidth, bounds.maxX - obj.x);
-          newHeight = Math.min(newHeight, bounds.maxY - obj.y);
+          newWidth = Math.min(newWidth, bounds.maxX - obj.x - 1);
+          newHeight = Math.min(newHeight, bounds.maxY - obj.y - 1);
 
           // Object Collision during resize
           const otherObjects = objects.filter(o => o.id !== resizingObjectId);
@@ -196,7 +197,7 @@ export function CanvasGrid({
   };
 
   const handleCanvasClick = (e: React.MouseEvent) => {
-    if (isLocked || panning) return;
+    if (isLocked || panning || tool === 'PAN') return;
     const { x, y } = getSnappedCoords(e.clientX, e.clientY);
 
     if (tool === 'POINT') {
@@ -209,7 +210,7 @@ export function CanvasGrid({
 
   const handlePointClick = (e: React.MouseEvent, index: number) => {
     e.stopPropagation();
-    if (isLocked) return;
+    if (isLocked || tool === 'PAN') return;
     
     if (tool === 'DELETE_POINT') {
       const newPoints = points.filter((_, i) => i !== index);
@@ -245,7 +246,7 @@ export function CanvasGrid({
         ref={containerRef}
         width="2000"
         height="1500"
-        className={cn("canvas-grid origin-top-left bg-white", tool === 'PAN' ? 'cursor-grab active:cursor-grabbing' : 'cursor-crosshair')}
+        className={cn("canvas-grid origin-top-left bg-white transition-cursor duration-75", tool === 'PAN' ? 'cursor-grab active:cursor-grabbing' : 'cursor-crosshair')}
         style={{ transform: `scale(${zoom}) translate(${viewOffset.x}px, ${viewOffset.y}px)` }}
         onClick={handleCanvasClick}
         onMouseDown={handleCanvasMouseDown}
@@ -315,7 +316,7 @@ export function CanvasGrid({
         {objects.map((obj) => (
           <g 
             key={obj.id} 
-            style={{ transform: `translate(${obj.x}px, ${obj.y}px)` }}
+            transform={`translate(${obj.x}, ${obj.y})`}
             className={cn(
               "select-none", 
               isLocked && tool === 'OBJECT_SELECT' ? "cursor-move" : isLocked && tool === 'DELETE_OBJECT' ? "cursor-pointer hover:opacity-70" : ""
@@ -337,7 +338,7 @@ export function CanvasGrid({
               y={obj.height / 2}
               textAnchor="middle"
               dominantBaseline="middle"
-              className="text-[12px] font-bold fill-primary pointer-events-none uppercase"
+              className="text-[12px] font-bold fill-primary pointer-events-none uppercase tracking-tight"
             >
               {obj.name}
             </text>
@@ -358,6 +359,7 @@ export function CanvasGrid({
         {/* Build mode points */}
         {!isLocked && points.map((point, index) => (
           <g key={point.id} className="cursor-pointer" onClick={(e) => handlePointClick(e, index)}>
+            {/* Larger transparent area for easier interaction without jitter */}
             <circle cx={point.x} cy={point.y} r={15 / zoom} fill="transparent" />
             <circle
               cx={point.x}
