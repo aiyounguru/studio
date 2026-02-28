@@ -5,7 +5,6 @@
  */
 
 import {ai} from '@/ai/genkit';
-import {googleAI} from '@genkit-ai/google-genai';
 import {z} from 'genkit';
 
 const AiLayoutEvaluationInputSchema = z.object({
@@ -29,7 +28,7 @@ export async function evaluateLayout(
 
 const evaluateLayoutPrompt = ai.definePrompt({
   name: 'evaluateLayoutPrompt',
-  model: googleAI.model('gemini-1.5-flash'),
+  model: 'googleai/gemini-1.5-flash',
   input: {schema: AiLayoutEvaluationInputSchema},
   output: {schema: AiLayoutEvaluationOutputSchema},
   config: {
