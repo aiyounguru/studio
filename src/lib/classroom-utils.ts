@@ -12,16 +12,20 @@ export interface LayoutAnalysis {
 }
 
 /**
- * Kiểm tra xem một điểm có nằm trong đa giác được tạo bởi các bức tường không.
+ * Thuật toán Ray Casting để kiểm tra điểm có nằm trong đa giác không.
+ * Quan trọng: Đảm bảo các bức tường tạo thành một chu trình kín.
  */
 export function isPointInPolygon(x: number, y: number, points: Point[], lines: Line[]): boolean {
-  if (points.length < 3 || lines.length < 3) return true; // Cho phép nếu chưa vẽ xong phòng
+  if (points.length < 3 || lines.length < 3) return true;
+  
   let inside = false;
+  // Duyệt qua từng bức tường
   for (const line of lines) {
     const p1 = points[line.start];
     const p2 = points[line.end];
     if (!p1 || !p2) continue;
 
+    // Kiểm tra giao cắt của tia với cạnh đa giác
     const intersect = ((p1.y > y) !== (p2.y > y)) &&
       (x < (p2.x - p1.x) * (y - p1.y) / (p2.y - p1.y) + p1.x);
     if (intersect) inside = !inside;
@@ -30,17 +34,22 @@ export function isPointInPolygon(x: number, y: number, points: Point[], lines: L
 }
 
 /**
- * Kiểm tra xem toàn bộ đồ vật có nằm trong phòng không.
+ * Kiểm tra xem toàn bộ hình chữ nhật của đồ vật có nằm hoàn toàn trong phòng không.
+ * Kiểm tra 4 góc và điểm trung tâm để đảm bảo độ chính xác cao.
  */
 export function isObjectInsideRoom(rect: {x: number, y: number, w: number, h: number}, points: Point[], lines: Line[]): boolean {
-  const margin = 5; // Khoảng cách an toàn nhỏ so với tường
+  if (points.length < 3) return true;
+
+  const padding = 2; // Khoảng cách an toàn nhỏ
   const corners = [
-    { x: rect.x - margin, y: rect.y - margin },
-    { x: rect.x + rect.w + margin, y: rect.y - margin },
-    { x: rect.x - margin, y: rect.y + rect.h + margin },
-    { x: rect.x + rect.w + margin, y: rect.y + rect.h + margin },
+    { x: rect.x + padding, y: rect.y + padding },
+    { x: rect.x + rect.w - padding, y: rect.y + padding },
+    { x: rect.x + padding, y: rect.y + rect.h - padding },
+    { x: rect.x + rect.w - padding, y: rect.y + rect.h - padding },
     { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }
   ];
+
+  // Chỉ cho phép nếu TẤT CẢ các góc đều nằm bên trong đa giác phòng
   return corners.every(c => isPointInPolygon(c.x, c.y, points, lines));
 }
 
@@ -82,20 +91,10 @@ export function analyzeLayout(
       const dist = Math.sqrt(Math.pow(obj.x + obj.width/2 - midOpX, 2) + Math.pow(obj.y + obj.height/2 - midOpY, 2));
       
       if (dist < 70) {
-        obstructions.push(`Đồ vật "${obj.name}" quá gần ${op.type === 'DOOR' ? 'Cửa ra vào' : 'Cửa sổ'}, gây cản trở.`);
+        obstructions.push(`Đồ vật "${obj.name}" quá gần ${op.type === 'DOOR' ? 'Cửa ra vào' : 'Cửa sổ'}.`);
       }
     });
   });
-
-  for (let i = 0; i < objects.length; i++) {
-    for (let j = i + 1; j < objects.length; j++) {
-      const a = objects[i];
-      const b = objects[j];
-      if (!(a.x + a.width <= b.x || a.x >= b.x + b.width || a.y + a.height <= b.y || a.y >= b.y + b.height)) {
-        obstructions.push(`Đồ vật "${a.name}" và "${b.name}" đang bị chồng lên nhau.`);
-      }
-    }
-  }
 
   return {
     numWalls,
@@ -116,9 +115,9 @@ export function generateLayoutDescription(
   objects: RoomObject[]
 ): string {
   if (points.length === 0) return "Phòng trống.";
-  const objectsText = objects.map(obj => `"${obj.name}" tại [${obj.x}, ${obj.y}]`).join(", ");
+  const objectsText = objects.map(obj => `"${obj.name}" tại [${Math.round(obj.x)}, ${Math.round(obj.y)}]`).join(", ");
   const openingsText = openings.map(o => `${o.type === 'WINDOW' ? 'Cửa sổ' : 'Cửa chính'} tại [${o.startX}, ${o.startY}]`).join(", ");
-  return `Phòng học tại nhà. Cấu trúc cố định: ${openingsText}. Nội thất hiện có: ${objectsText}.`;
+  return `Phòng học cá nhân. Cấu trúc cố định: ${openingsText}. Nội thất: ${objectsText}.`;
 }
 
 export function calculateOptimizedLayout(
@@ -152,54 +151,47 @@ export function calculateOptimizedLayout(
 
   const sortedToProcess = [...objects].sort((a, b) => {
     if (a.name.toLowerCase().includes('bàn')) return -1;
-    if (b.name.toLowerCase().includes('bàn')) return 1;
     return 0;
   });
 
   for (const obj of sortedToProcess) {
-    let bestX = obj.x;
-    let bestY = obj.y;
+    let targetX = obj.x;
+    let targetY = obj.y;
 
+    // Logic vị trí lý tưởng dựa trên mục tiêu
     if (goal === 'LIGHTING' && windows.length > 0) {
       if (obj.name.toLowerCase().includes('bàn')) {
-        bestX = windows[0].startX - obj.width / 2;
-        bestY = windows[0].startY - obj.height / 2;
-      } else {
-        bestX = minX + 40;
-        bestY = maxY - obj.height - 40;
+        targetX = (windows[0].startX + windows[0].endX) / 2 - obj.width / 2;
+        targetY = (windows[0].startY + windows[0].endY) / 2 - obj.height / 2;
       }
-    } else if (goal === 'LEARNING') {
-      if (doors.length > 0) {
-        const doorX = (doors[0].startX + doors[0].endX) / 2;
-        bestX = doorX > (minX + maxX) / 2 ? minX + 40 : maxX - obj.width - 40;
-        bestY = minY + 40;
-      } else {
-        bestX = minX + 40;
-        bestY = minY + 40;
-      }
+    } else if (goal === 'LEARNING' && doors.length > 0) {
+      const doorX = (doors[0].startX + doors[0].endX) / 2;
+      targetX = doorX > (minX + maxX) / 2 ? minX + 50 : maxX - obj.width - 50;
+      targetY = minY + 50;
     } else if (goal === 'REST') {
-      bestX = (optimizedObjects.length % 2 === 0) ? minX + 40 : maxX - obj.width - 40;
-      bestY = (optimizedObjects.length < 2) ? minY + 40 : maxY - obj.height - 40;
+      targetX = minX + 50;
+      targetY = maxY - obj.height - 50;
     }
 
+    // Cơ chế Spiral Search: Tìm vị trí trống gần nhất mà PHẢI nằm trong phòng
     let found = false;
     let radius = 0;
-    const maxRadius = 1200;
-    const step = 30;
+    const maxRadius = 1000;
+    const step = 20;
 
     while (!found && radius < maxRadius) {
-      for (let angle = 0; angle < Math.PI * 2; angle += Math.PI / 12) {
-        let checkX = bestX + Math.cos(angle) * radius;
-        let checkY = bestY + Math.sin(angle) * radius;
+      for (let angle = 0; angle < Math.PI * 2; angle += Math.PI / 8) {
+        let checkX = targetX + Math.cos(angle) * radius;
+        let checkY = targetY + Math.sin(angle) * radius;
 
         checkX = Math.round(checkX / 20) * 20;
         checkY = Math.round(checkY / 20) * 20;
 
-        const currentRect = { x: checkX, y: checkY, width: obj.width, height: obj.height };
+        const currentRect = { x: checkX, y: checkY, w: obj.width, h: obj.height };
         
         // KIỂM TRA NGHIÊM NGẶT: Phải nằm trong đa giác VÀ không chồng lấn
-        if (isObjectInsideRoom({ x: checkX, y: checkY, w: obj.width, h: obj.height }, points, lines)) {
-          const collision = optimizedObjects.some(other => isOverlapping(currentRect, other));
+        if (isObjectInsideRoom(currentRect, points, lines)) {
+          const collision = optimizedObjects.some(other => isOverlapping({ ...currentRect, width: obj.width, height: obj.height }, other));
           if (!collision) {
             optimizedObjects.push({ ...obj, x: checkX, y: checkY });
             found = true;
@@ -210,9 +202,7 @@ export function calculateOptimizedLayout(
       radius += step;
     }
 
-    if (!found) {
-      optimizedObjects.push(obj);
-    }
+    if (!found) optimizedObjects.push(obj); // Giữ nguyên nếu không tìm được chỗ
   }
 
   return optimizedObjects;

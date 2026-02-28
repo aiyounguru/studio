@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Tool } from '@/types/canvas';
+import { Tool, Point, Line, RoomObject, Opening } from '@/types/canvas';
 import { 
   Eraser, 
   Trash2, 
@@ -18,12 +18,14 @@ import {
   DoorOpen,
   Hand,
   Scissors,
-  Eye
+  Eye,
+  Share2
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
+import { useToast } from '@/hooks/use-toast';
 
 interface ToolboxProps {
   currentTool: Tool;
@@ -34,12 +36,38 @@ interface ToolboxProps {
   zoom: number;
   onZoomChange: (z: number) => void;
   onAddObject: (name: string) => void;
+  points: Point[];
+  lines: Line[];
+  objects: RoomObject[];
+  openings: Opening[];
 }
 
 export function Toolbox({ 
-  currentTool, onToolSelect, onClear, isLocked, isLayoutLocked, zoom, onZoomChange, onAddObject 
+  currentTool, onToolSelect, onClear, isLocked, isLayoutLocked, zoom, onZoomChange, onAddObject,
+  points, lines, objects, openings
 }: ToolboxProps) {
   const [objName, setObjName] = useState('');
+  const { toast } = useToast();
+
+  const handleShare = () => {
+    // Mã hóa trạng thái hiện tại thành Base64 để gắn vào URL
+    const state = {
+      p: points,
+      l: lines,
+      o: objects,
+      op: openings,
+      lk: isLocked,
+      llk: isLayoutLocked
+    };
+    const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(state))));
+    const url = `${window.location.origin}${window.location.pathname}?s=${encoded}`;
+    
+    navigator.clipboard.writeText(url);
+    toast({
+      title: "Đã sao chép liên kết!",
+      description: "Gửi link này cho người khác để họ xem thiết kế của bạn."
+    });
+  };
 
   const wallTools = [
     { id: 'POINT' as Tool, icon: PlusCircle, label: 'Thêm điểm' },
@@ -103,7 +131,7 @@ export function Toolbox({
           {isLayoutLocked ? (
             <div className="text-center py-6">
               <p className="text-xs text-muted-foreground italic leading-relaxed">
-                Thiết kế đã được khóa hoàn toàn. Nhấn nút "Sửa bố trí" ở trên để thay đổi.
+                Thiết kế đã được khóa hoàn toàn.
               </p>
             </div>
           ) : !isLocked ? (
@@ -170,14 +198,24 @@ export function Toolbox({
           
           <Separator className="my-2" />
           
-          <Button
-            variant="ghost"
-            className="w-full gap-2 h-10 text-muted-foreground hover:text-destructive hover:bg-destructive/5"
-            onClick={onClear}
-          >
-            <RefreshCw className="w-4 h-4" />
-            Làm mới hoàn toàn
-          </Button>
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              variant="outline"
+              className="gap-2 h-10 text-xs font-bold border-primary text-primary hover:bg-primary/5"
+              onClick={handleShare}
+            >
+              <Share2 className="w-4 h-4" />
+              Chia sẻ Link
+            </Button>
+            <Button
+              variant="ghost"
+              className="gap-2 h-10 text-muted-foreground hover:text-destructive hover:bg-destructive/5"
+              onClick={onClear}
+            >
+              <RefreshCw className="w-4 h-4" />
+              Làm mới
+            </Button>
+          </div>
         </CardContent>
       </Card>
     </div>

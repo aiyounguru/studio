@@ -22,21 +22,39 @@ export default function SmartClassCanvas() {
   const [zoom, setZoom] = useState(1);
   const [viewOffset, setViewOffset] = useState({ x: 0, y: 0 });
 
+  // Xử lý nạp dữ liệu từ URL (Chia sẻ thiết kế) hoặc LocalStorage
   useEffect(() => {
-    const saved = localStorage.getItem('study_room_canvas_state_v2');
-    if (saved) {
+    const params = new URLSearchParams(window.location.search);
+    const sharedState = params.get('s');
+    
+    if (sharedState) {
       try {
-        const data = JSON.parse(saved);
-        setPoints(data.points || []);
-        setLines(data.lines || []);
-        setObjects(data.objects || []);
-        setOpenings(data.openings || []);
-        setIsLocked(data.isLocked || false);
-        setIsLayoutLocked(data.isLayoutLocked || false);
-        if (data.isLayoutLocked) setCurrentTool('VIEW_ONLY');
-        else if (data.isLocked) setCurrentTool('OBJECT_SELECT');
+        const decoded = JSON.parse(decodeURIComponent(escape(atob(sharedState))));
+        setPoints(decoded.p || []);
+        setLines(decoded.l || []);
+        setObjects(decoded.o || []);
+        setOpenings(decoded.op || []);
+        setIsLocked(decoded.lk || false);
+        setIsLayoutLocked(decoded.llk || false);
+        // Xóa param sau khi nạp để tránh lặp
+        window.history.replaceState({}, document.title, window.location.pathname);
       } catch (e) {
-        console.error("Failed to load saved state", e);
+        console.error("Lỗi giải mã thiết kế được chia sẻ", e);
+      }
+    } else {
+      const saved = localStorage.getItem('study_room_canvas_state_v2');
+      if (saved) {
+        try {
+          const data = JSON.parse(saved);
+          setPoints(data.points || []);
+          setLines(data.lines || []);
+          setObjects(data.objects || []);
+          setOpenings(data.openings || []);
+          setIsLocked(data.isLocked || false);
+          setIsLayoutLocked(data.isLayoutLocked || false);
+        } catch (e) {
+          console.error("Failed to load saved state", e);
+        }
       }
     }
     setHasLoaded(true);
@@ -151,18 +169,13 @@ export default function SmartClassCanvas() {
             isLayoutLocked={isLayoutLocked}
             zoom={zoom}
             onZoomChange={setZoom}
+            points={points}
+            lines={lines}
+            objects={objects}
+            openings={openings}
             onAddObject={(name) => {
-              let startX = 200;
-              let startY = 200;
-              if (points.length > 0) {
-                const minX = Math.min(...points.map(p => p.x));
-                const maxX = Math.max(...points.map(p => p.x));
-                const minY = Math.min(...points.map(p => p.y));
-                const maxY = Math.max(...points.map(p => p.y));
-                startX = minX + (maxX - minX) / 2 - 40;
-                startY = minY + (maxY - minY) / 2 - 30;
-              }
-
+              const startX = 200;
+              const startY = 200;
               const newObj: RoomObject = {
                 id: crypto.randomUUID(),
                 name,
@@ -173,7 +186,7 @@ export default function SmartClassCanvas() {
                 color: `hsl(${Math.random() * 360}, 65%, 85%)`
               };
               setObjects([...objects, newObj]);
-              setBackupObjects(null); // Reset backup when adding new manually
+              setBackupObjects(null);
             }}
           />
         </aside>
