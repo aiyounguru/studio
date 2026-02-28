@@ -1,3 +1,4 @@
+
 'use server';
 /**
  * @fileOverview A Genkit flow for evaluating classroom layouts with scoring and detailed analysis.
@@ -31,22 +32,22 @@ const evaluateLayoutPrompt = ai.definePrompt({
   output: {schema: AiLayoutEvaluationOutputSchema},
   config: {
     safetySettings: [
-      { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_ONLY_HIGH' },
-      { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_ONLY_HIGH' },
-      { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_ONLY_HIGH' },
-      { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_ONLY_HIGH' },
+      { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_NONE' },
+      { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_NONE' },
+      { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_NONE' },
+      { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_NONE' },
     ]
   },
-  prompt: `Bạn là một chuyên gia thiết kế kiến trúc nội thất lớp học. 
-Nhiệm vụ của bạn là đánh giá bản vẽ lớp học dựa trên các tiêu chí: Luồng di chuyển, Khả năng tiếp cận, Sự thông thoáng, và Bố trí nội thất.
+  prompt: `Bạn là một chuyên gia thiết kế kiến trúc nội thất lớp học đẳng cấp thế giới. 
+Nhiệm vụ của bạn là đánh giá bản vẽ lớp học dựa trên các tiêu chí: Luồng di chuyển, Khả năng tiếp cận, Sự thông thoáng, và Bố trí nội thất khoa học.
 
 Hãy cung cấp:
-1. Một điểm số từ 0-100.
-2. Một đoạn nhận xét tổng quát (khoảng 2-3 câu).
-3. Danh sách các điểm mạnh nổi bật.
-4. Danh sách các điểm yếu hoặc điểm cần cải thiện.
+1. Một điểm số từ 0-100 (Ví dụ: 85).
+2. Một đoạn nhận xét tổng quát sâu sắc (khoảng 2-3 câu).
+3. Danh sách các điểm mạnh nổi bật của bố cục hiện tại.
+4. Danh sách các điểm yếu hoặc điểm cần cải thiện để không gian tốt hơn.
 
-Thông tin bản vẽ:
+Thông tin bản vẽ (đơn vị ô lưới 40px):
 {{{layoutDescription}}}`,
 });
 
@@ -58,7 +59,7 @@ const evaluateLayoutFlow = ai.defineFlow(
   },
   async input => {
     const {output} = await evaluateLayoutPrompt(input);
-    if (!output) throw new Error("AI không thể tạo phản hồi đánh giá.");
+    if (!output) throw new Error("AI không thể tạo phản hồi đánh giá. Vui lòng thử lại.");
     return output;
   }
 );
