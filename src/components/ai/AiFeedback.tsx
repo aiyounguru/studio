@@ -32,8 +32,8 @@ export function AiFeedback({
   const [evaluation, setEvaluation] = useState<AiLayoutEvaluationOutput | null>(null);
   const { toast } = useToast();
 
-  const analyzeGeneral = async () => {
-    if (points.length < 3) {
+  const runEvaluation = async (currentPoints: Point[], currentLines: Line[], currentOpenings: Opening[], currentObjects: RoomObject[]) => {
+    if (currentPoints.length < 3) {
       toast({
         variant: "destructive",
         title: "Chưa đủ dữ liệu",
@@ -44,13 +44,12 @@ export function AiFeedback({
 
     setLoading(true);
     try {
-      const description = generateLayoutDescription(points, lines, openings, objects);
+      const description = generateLayoutDescription(currentPoints, currentLines, currentOpenings, currentObjects);
       const evalRes = await evaluateLayout({ 
         layoutDescription: description,
-        rawState: { points, lines, openings, objects }
+        rawState: { points: currentPoints, lines: currentLines, openings: currentOpenings, objects: currentObjects }
       });
       setEvaluation(evalRes);
-      toast({ title: "Đánh giá thành công", description: "Hệ thống đã phân tích xong góc học tập của bạn." });
     } catch (error) {
       toast({ variant: "destructive", title: "Lỗi", description: "Không thể thực hiện đánh giá." });
     } finally {
@@ -66,21 +65,34 @@ export function AiFeedback({
 
     setOptimizing(goal);
     // Giả lập thời gian AI tính toán
-    setTimeout(() => {
+    setTimeout(async () => {
       const optimized = calculateOptimizedLayout(points, openings, objects, goal);
       onApplyOptimization(optimized);
       setOptimizing(null);
+      
+      // Chạy đánh giá lại ngay lập tức với dữ liệu mới để cập nhật điểm số
+      await runEvaluation(points, lines, openings, optimized);
+      
       toast({
         title: "Đã tối ưu!",
-        description: `Đồ vật đã được sắp xếp lại theo mục tiêu: ${goal === 'LEARNING' ? 'Tập trung học tập' : goal === 'REST' ? 'Thư giãn' : 'Tận dụng ánh sáng'}.`
+        description: `Đồ vật đã được sắp xếp lại. Điểm số đã được cập nhật.`
       });
     }, 600);
+  };
+
+  const handleRevert = async () => {
+    onRevertOptimization();
+    // Chúng ta không có backup objects ở đây trực tiếp, nhưng page.tsx sẽ lo việc cập nhật.
+    // Để cập nhật điểm số sau khi khôi phục, ta đợi một chút để state kịp update
+    setTimeout(() => {
+      runEvaluation(points, lines, openings, objects);
+    }, 50);
   };
 
   return (
     <div className="flex flex-col gap-4 h-full">
       <Button 
-        onClick={analyzeGeneral} 
+        onClick={() => runEvaluation(points, lines, openings, objects)} 
         disabled={loading}
         className="w-full h-12 bg-primary hover:bg-primary/90 text-primary-foreground font-bold shadow-lg gap-2"
       >
@@ -148,7 +160,7 @@ export function AiFeedback({
                       variant="ghost" 
                       size="sm" 
                       className="h-7 text-[10px] text-muted-foreground hover:text-primary gap-1"
-                      onClick={onRevertOptimization}
+                      onClick={handleRevert}
                     >
                       <RotateCcw className="w-3 h-3" />
                       Phòng gốc
