@@ -1,6 +1,11 @@
-import { Point, Line, Opening } from "@/types/canvas";
+import { Point, Line, Opening, RoomObject } from "@/types/canvas";
 
-export function generateLayoutDescription(points: Point[], lines: Line[], openings?: Opening[]): string {
+export function generateLayoutDescription(
+  points: Point[], 
+  lines: Line[], 
+  openings: Opening[], 
+  objects: RoomObject[]
+): string {
   if (points.length === 0) return "Không có bản vẽ nào.";
 
   const pointsText = points
@@ -17,12 +22,20 @@ export function generateLayoutDescription(points: Point[], lines: Line[], openin
     .filter(Boolean)
     .join("; ");
 
-  let openingsText = "";
-  if (openings && openings.length > 0) {
-    openingsText = openings.map(o => 
-      `${o.type === 'WINDOW' ? 'Cửa sổ' : 'Cửa ra vào'} từ (${o.startX}, ${o.startY}) đến (${o.endX}, ${o.endY})`
-    ).join("; ");
-  }
+  const openingsText = openings.map(o => 
+    `${o.type === 'WINDOW' ? 'Cửa sổ' : 'Cửa ra vào'} từ (${o.startX}, ${o.startY}) đến (${o.endX}, ${o.endY})`
+  ).join("; ");
 
-  return `Bản vẽ lớp học bao gồm các điểm: ${pointsText}. Các bức tường: ${linesText}. ${openingsText ? `Các ô cửa: ${openingsText}.` : ''} Đơn vị tính là ô lưới (40px mỗi ô).`;
+  const objectsText = objects.map(obj => 
+    `Đồ vật "${obj.name}" tại vị trí (${obj.x}, ${obj.y}), kích thước ${obj.width}x${obj.height}`
+  ).join("; ");
+
+  return `
+Bản vẽ lớp học:
+- Các điểm mốc: ${pointsText}
+- Các bức tường: ${linesText}
+- Các ô cửa: ${openingsText || "Chưa có cửa"}
+- Nội thất hiện tại: ${objectsText || "Chưa có đồ vật"}
+Đơn vị tính là ô lưới (40px mỗi ô). Hãy dựa vào các vị trí tương đối này để đánh giá.
+`;
 }

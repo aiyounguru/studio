@@ -1,41 +1,23 @@
 'use server';
 /**
- * @fileOverview A Genkit flow for evaluating classroom layouts based on user drawings.
- *
- * - evaluateLayout - A function that handles the classroom layout evaluation process.
- * - AiLayoutEvaluationInput - The input type for the evaluateLayout function.
- * - AiLayoutEvaluationOutput - The return type for the evaluateLayout function.
+ * @fileOverview A Genkit flow for evaluating classroom layouts with scoring and detailed analysis.
  */
 
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
 
 const AiLayoutEvaluationInputSchema = z.object({
-  layoutDescription: z
-    .string()
-    .describe(
-      'Mô tả chi tiết bố cục lớp học đã vẽ, bao gồm hình dạng, kích thước, cấu trúc tường và bất kỳ chi tiết liên quan nào khác.'
-    ),
+  layoutDescription: z.string(),
 });
-export type AiLayoutEvaluationInput = z.infer<
-  typeof AiLayoutEvaluationInputSchema
->;
+export type AiLayoutEvaluationInput = z.infer<typeof AiLayoutEvaluationInputSchema>;
 
 const AiLayoutEvaluationOutputSchema = z.object({
-  assessment: z
-    .string()
-    .describe(
-      'Đánh giá tổng thể về bố cục lớp học đã vẽ, bao gồm điểm mạnh và điểm yếu về luồng di chuyển, khả năng tiếp cận và môi trường học tập.'
-    ),
-  suggestions: z
-    .array(z.string())
-    .describe(
-      'Danh sách các đề xuất cải tiến cụ thể để tối ưu hóa không gian, cải thiện luồng di chuyển, khả năng tiếp cận và tạo ra môi trường học tập tốt hơn.'
-    ),
+  score: z.number().describe('Điểm số tổng thể của thiết kế trên thang 100.'),
+  assessment: z.string().describe('Nhận xét tổng quát về bố cục.'),
+  strengths: z.array(z.string()).describe('Danh sách các điểm mạnh.'),
+  weaknesses: z.array(z.string()).describe('Danh sách các điểm yếu hoặc hạn chế.'),
 });
-export type AiLayoutEvaluationOutput = z.infer<
-  typeof AiLayoutEvaluationOutputSchema
->;
+export type AiLayoutEvaluationOutput = z.infer<typeof AiLayoutEvaluationOutputSchema>;
 
 export async function evaluateLayout(
   input: AiLayoutEvaluationInput
@@ -47,13 +29,16 @@ const evaluateLayoutPrompt = ai.definePrompt({
   name: 'evaluateLayoutPrompt',
   input: {schema: AiLayoutEvaluationInputSchema},
   output: {schema: AiLayoutEvaluationOutputSchema},
-  prompt: `Bạn là một chuyên gia về thiết kế không gian lớp học. Nhiệm vụ của bạn là đánh giá bố cục lớp học do học sinh cung cấp, tập trung vào hiệu quả về luồng di chuyển, khả năng tiếp cận và môi trường học tập tổng thể.
+  prompt: `Bạn là một chuyên gia thiết kế kiến trúc nội thất lớp học. 
+Nhiệm vụ của bạn là đánh giá bản vẽ lớp học dựa trên các tiêu chí: Luồng di chuyển, Khả năng tiếp cận, Sự thông thoáng, và Bố trí nội thất.
 
-Dựa trên mô tả bố cục sau, hãy đưa ra:
-1.  **Đánh giá tổng thể** về bố cục hiện tại, nêu bật điểm mạnh và điểm yếu.
-2.  **Đề xuất cải tiến** cụ thể để tối ưu hóa không gian, cải thiện luồng di chuyển, khả năng tiếp cận và tạo ra môi trường học tập tốt hơn.
+Hãy cung cấp:
+1. Một điểm số từ 0-100.
+2. Một đoạn nhận xét tổng quát.
+3. Danh sách các điểm mạnh nổi bật.
+4. Danh sách các điểm yếu cần khắc phục.
 
-Bố cục lớp học:
+Thông tin bản vẽ:
 {{{layoutDescription}}}`,
 });
 

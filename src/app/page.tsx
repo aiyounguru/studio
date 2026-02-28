@@ -208,7 +208,12 @@ export default function SmartClassCanvas() {
         </section>
 
         <aside className="w-80 border-l bg-white p-6 shrink-0 h-full">
-          <AiFeedback points={points} lines={lines} />
+          <AiFeedback 
+            points={points} 
+            lines={lines} 
+            openings={openings}
+            objects={objects}
+          />
         </aside>
       </main>
     </div>
