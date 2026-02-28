@@ -1,9 +1,9 @@
-
 "use client";
 
 import React, { useState, useRef } from 'react';
 import { Point, Line, Tool, RoomObject, Opening } from '@/types/canvas';
 import { cn } from '@/lib/utils';
+import { isObjectInsideRoom, isPointInPolygon } from '@/lib/classroom-utils';
 
 interface CanvasGridProps {
   points: Point[];
@@ -38,7 +38,6 @@ export function CanvasGrid({
   const getExactCoords = (clientX: number, clientY: number) => {
     if (!svgRef.current) return { x: 0, y: 0 };
     const rect = svgRef.current.getBoundingClientRect();
-    // Chuyển đổi tọa độ chuột sang tọa độ "thế giới" trong SVG
     return { 
       x: (clientX - rect.left) / zoom - viewOffset.x, 
       y: (clientY - rect.top) / zoom - viewOffset.y 
@@ -51,34 +50,6 @@ export function CanvasGrid({
       x: Math.round(coords.x / GRID_SIZE) * GRID_SIZE,
       y: Math.round(coords.y / GRID_SIZE) * GRID_SIZE
     };
-  };
-
-  // Thuật toán Ray-casting để kiểm tra một điểm có nằm trong phòng không
-  const isPointInRoom = (x: number, y: number) => {
-    if (points.length < 3 || lines.length < 3) return true;
-    let inside = false;
-    for (const line of lines) {
-      const p1 = points[line.start];
-      const p2 = points[line.end];
-      if (!p1 || !p2) continue;
-
-      const intersect = ((p1.y > y) !== (p2.y > y)) &&
-        (x < (p2.x - p1.x) * (y - p1.y) / (p2.y - p1.y) + p1.x);
-      if (intersect) inside = !inside;
-    }
-    return inside;
-  };
-
-  const isObjectInsideRoom = (rect: {x: number, y: number, w: number, h: number}) => {
-    // Kiểm tra 4 góc và tâm của đồ vật để đảm bảo nó nằm trong phòng
-    const corners = [
-      { x: rect.x, y: rect.y },
-      { x: rect.x + rect.w, y: rect.y },
-      { x: rect.x, y: rect.y + rect.h },
-      { x: rect.x + rect.w, y: rect.y + rect.h },
-      { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }
-    ];
-    return corners.every(c => isPointInRoom(c.x, c.y));
   };
 
   const isOverlap = (rect1: {x: number, y: number, w: number, h: number}, rect2: {x: number, y: number, w: number, h: number}) => {
@@ -100,7 +71,6 @@ export function CanvasGrid({
     if (isLayoutLocked) return;
 
     if (isLocked) {
-      // Tìm đồ vật được click (ưu tiên đồ vật ở trên cùng - cuối mảng)
       const clickedObj = [...objects].reverse().find(obj => 
         x >= obj.x && x <= obj.x + obj.width && 
         y >= obj.y && y <= obj.y + obj.height
@@ -148,13 +118,13 @@ export function CanvasGrid({
           const newY = y - dragOffset.y;
           const currentRect = { x: newX, y: newY, w: obj.width, h: obj.height };
           
-          // Kiểm tra va chạm với đồ vật khác
           const otherObjects = objects.filter(o => o.id !== draggingObjectId);
           const hasCollision = otherObjects.some(other => 
             isOverlap(currentRect, { x: other.x, y: other.y, w: other.width, h: other.height })
           );
 
-          if (hasCollision || !isObjectInsideRoom(currentRect)) return obj;
+          // CHẶN DI CHUYỂN NẾU RA NGOÀI PHÒNG
+          if (hasCollision || !isObjectInsideRoom(currentRect, points, lines)) return obj;
           return { ...obj, x: newX, y: newY };
         }
         return obj;
@@ -172,7 +142,8 @@ export function CanvasGrid({
             isOverlap(currentRect, { x: other.x, y: other.y, w: other.width, h: other.height })
           );
 
-          if (hasCollision || !isObjectInsideRoom(currentRect)) return obj;
+          // CHẶN THAY ĐỔI KÍCH THƯỚC NẾU RA NGOÀI PHÒNG
+          if (hasCollision || !isObjectInsideRoom(currentRect, points, lines)) return obj;
           return { ...obj, width: newWidth, height: newHeight };
         }
         return obj;
@@ -272,7 +243,6 @@ export function CanvasGrid({
           </defs>
           <rect x="-5000" y="-5000" width="10000" height="10000" fill="url(#smallGrid)" />
 
-          {/* Vẽ các bức tường */}
           {lines.map((line) => {
             const p1 = points[line.start];
             const p2 = points[line.end];
@@ -293,7 +263,6 @@ export function CanvasGrid({
             );
           })}
 
-          {/* Vẽ các ô cửa */}
           {openings.map((opening) => (
             <line
               key={opening.id}
@@ -316,7 +285,6 @@ export function CanvasGrid({
             />
           )}
 
-          {/* Vẽ các đồ vật */}
           {objects.map((obj) => (
             <g 
               key={obj.id} 
@@ -348,7 +316,6 @@ export function CanvasGrid({
             </g>
           ))}
 
-          {/* Vẽ các điểm mốc */}
           {!isLocked && points.map((point, index) => (
             <g key={point.id} className="cursor-pointer" onClick={(e) => handlePointClick(e, index)}>
               <circle cx={point.x} cy={point.y} r={12 / zoom} fill="transparent" />

@@ -33,11 +33,11 @@ export function AiFeedback({
   const { toast } = useToast();
 
   const runEvaluation = async (currentPoints: Point[], currentLines: Line[], currentOpenings: Opening[], currentObjects: RoomObject[]) => {
-    if (currentPoints.length < 3) {
+    if (currentPoints.length < 3 || currentLines.length < 3) {
       toast({
         variant: "destructive",
         title: "Chưa đủ dữ liệu",
-        description: "Vui lòng phác thảo tường phòng trước khi đánh giá."
+        description: "Vui lòng vẽ ít nhất 3 bức tường để tạo thành phòng học."
       });
       return;
     }
@@ -59,34 +59,33 @@ export function AiFeedback({
 
   const handleOptimize = (goal: OptimizationGoal) => {
     if (objects.length === 0) {
-      toast({ variant: "destructive", title: "Không có đồ vật", description: "Thêm ít nhất một đồ vật để sắp xếp." });
+      toast({ variant: "destructive", title: "Không có đồ vật", description: "Hãy thêm đồ vật trước khi tối ưu hóa." });
       return;
     }
 
     setOptimizing(goal);
-    // Giả lập thời gian AI tính toán
+    // Giả lập thời gian tính toán AI
     setTimeout(async () => {
-      const optimized = calculateOptimizedLayout(points, openings, objects, goal);
+      const optimized = calculateOptimizedLayout(points, lines, openings, objects, goal);
       onApplyOptimization(optimized);
       setOptimizing(null);
       
-      // Chạy đánh giá lại ngay lập tức với dữ liệu mới để cập nhật điểm số
+      // Chạy đánh giá lại ngay lập tức để cập nhật điểm số dựa trên bố cục mới
       await runEvaluation(points, lines, openings, optimized);
       
       toast({
-        title: "Đã tối ưu!",
-        description: `Đồ vật đã được sắp xếp lại. Điểm số đã được cập nhật.`
+        title: "Tối ưu hoàn tất!",
+        description: `Đồ vật đã được sắp xếp trong phòng. Điểm số đã cập nhật.`
       });
-    }, 600);
+    }, 800);
   };
 
   const handleRevert = async () => {
     onRevertOptimization();
-    // Chúng ta không có backup objects ở đây trực tiếp, nhưng page.tsx sẽ lo việc cập nhật.
-    // Để cập nhật điểm số sau khi khôi phục, ta đợi một chút để state kịp update
+    // Khôi phục điểm số sau khi quay lại bản gốc
     setTimeout(() => {
       runEvaluation(points, lines, openings, objects);
-    }, 50);
+    }, 100);
   };
 
   return (
@@ -168,7 +167,7 @@ export function AiFeedback({
                   )}
                 </div>
                 <p className="text-[11px] text-muted-foreground px-1 mb-2">
-                  Hệ thống sắp xếp đồ vật thông minh, không chồng chéo và nằm trong phòng.
+                  Hệ thống tính toán vị trí đồ vật dựa trên các bức tường thật của bạn.
                 </p>
 
                 <div className="grid grid-cols-1 gap-2">
