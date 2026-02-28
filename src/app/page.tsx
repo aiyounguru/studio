@@ -5,7 +5,7 @@ import { CanvasGrid } from '@/components/canvas/CanvasGrid';
 import { Toolbox } from '@/components/canvas/Toolbox';
 import { AiFeedback } from '@/components/ai/AiFeedback';
 import { Point, Line, Tool, RoomObject, Opening } from '@/types/canvas';
-import { Layout, Palette, Home, Lock, Unlock, CheckCircle2, ShieldCheck, Settings2 } from 'lucide-react';
+import { Layout, Palette, Home, Lock, Unlock, CheckCircle2, ShieldCheck, Settings2, Sparkles } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
@@ -15,14 +15,14 @@ export default function SmartClassCanvas() {
   const [objects, setObjects] = useState<RoomObject[]>([]);
   const [openings, setOpenings] = useState<Opening[]>([]);
   const [currentTool, setCurrentTool] = useState<Tool>('POINT');
-  const [isLocked, setIsLocked] = useState(false); // Locked structure (walls)
-  const [isLayoutLocked, setIsLayoutLocked] = useState(false); // Locked objects
+  const [isLocked, setIsLocked] = useState(false); 
+  const [isLayoutLocked, setIsLayoutLocked] = useState(false); 
   const [hasLoaded, setHasLoaded] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [viewOffset, setViewOffset] = useState({ x: 0, y: 0 });
 
   useEffect(() => {
-    const saved = localStorage.getItem('smartclass_canvas_state_v5');
+    const saved = localStorage.getItem('study_room_canvas_state_v1');
     if (saved) {
       try {
         const data = JSON.parse(saved);
@@ -43,14 +43,14 @@ export default function SmartClassCanvas() {
 
   useEffect(() => {
     if (hasLoaded) {
-      localStorage.setItem('smartclass_canvas_state_v5', JSON.stringify({ 
+      localStorage.setItem('study_room_canvas_state_v1', JSON.stringify({ 
         points, lines, objects, openings, isLocked, isLayoutLocked 
       }));
     }
   }, [points, lines, objects, openings, isLocked, isLayoutLocked, hasLoaded]);
 
   const handleClear = () => {
-    if (confirm("Bạn có chắc chắn muốn xóa tất cả bản vẽ?")) {
+    if (confirm("Xóa tất cả và thiết kế lại từ đầu?")) {
       setPoints([]);
       setLines([]);
       setObjects([]);
@@ -58,14 +58,12 @@ export default function SmartClassCanvas() {
       setIsLocked(false);
       setIsLayoutLocked(false);
       setCurrentTool('POINT');
-      setZoom(1);
-      setViewOffset({ x: 0, y: 0 });
     }
   };
 
   const toggleStructureLock = () => {
     if (!isLocked && lines.length < 3) {
-      alert("Bạn cần vẽ ít nhất 3 bức tường để hoàn thành căn phòng.");
+      alert("Hãy vẽ các bức tường để tạo thành không gian phòng.");
       return;
     }
     const newLocked = !isLocked;
@@ -85,11 +83,11 @@ export default function SmartClassCanvas() {
       <header className="h-16 border-b bg-white flex items-center justify-between px-8 shadow-sm z-10 shrink-0">
         <div className="flex items-center gap-3">
           <div className="bg-primary p-2 rounded-lg shadow-md">
-            <Layout className="w-6 h-6 text-primary-foreground" />
+            <Home className="w-6 h-6 text-primary-foreground" />
           </div>
           <div>
-            <h1 className="text-xl font-headline font-black tracking-tight text-primary">SmartClass <span className="text-accent">Canvas</span></h1>
-            <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-widest">Kiến tạo không gian học tập</p>
+            <h1 className="text-xl font-headline font-black tracking-tight text-primary">MyStudy <span className="text-accent">Canvas</span></h1>
+            <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-widest">Thiết kế góc học tập lý tưởng</p>
           </div>
         </div>
         <div className="flex items-center gap-4">
@@ -99,12 +97,12 @@ export default function SmartClassCanvas() {
                 variant={isLocked ? "outline" : "default"} 
                 size="sm" 
                 onClick={toggleStructureLock}
-                className={isLocked ? "border-primary text-primary" : "bg-green-600 hover:bg-green-700"}
+                className={isLocked ? "border-primary text-primary" : "bg-primary hover:bg-primary/90"}
               >
                 {isLocked ? (
-                  <><Unlock className="w-4 h-4 mr-2" /> Sửa cấu trúc</>
+                  <><Unlock className="w-4 h-4 mr-2" /> Sửa tường & Cửa</>
                 ) : (
-                  <><CheckCircle2 className="w-4 h-4 mr-2" /> Xong cấu trúc</>
+                  <><CheckCircle2 className="w-4 h-4 mr-2" /> Xong khung phòng</>
                 )}
               </Button>
             )}
@@ -114,17 +112,16 @@ export default function SmartClassCanvas() {
                 variant={isLayoutLocked ? "default" : "outline"} 
                 size="sm" 
                 onClick={toggleLayoutLock}
-                className={isLayoutLocked ? "bg-primary" : "border-accent text-accent-foreground"}
+                className={isLayoutLocked ? "bg-green-600 hover:bg-green-700" : "border-accent text-accent-foreground"}
               >
                 {isLayoutLocked ? (
-                  <><Settings2 className="w-4 h-4 mr-2" /> Sửa bố trí</>
+                  <><Settings2 className="w-4 h-4 mr-2" /> Chỉnh sửa đồ vật</>
                 ) : (
-                  <><ShieldCheck className="w-4 h-4 mr-2" /> Khóa thiết kế</>
+                  <><ShieldCheck className="w-4 h-4 mr-2" /> Hoàn tất thiết kế</>
                 )}
               </Button>
             )}
           </div>
-          <Badge variant="outline" className="border-accent text-accent-foreground font-bold">BETA</Badge>
         </div>
       </header>
 
@@ -139,7 +136,6 @@ export default function SmartClassCanvas() {
             zoom={zoom}
             onZoomChange={setZoom}
             onAddObject={(name) => {
-              // Try to find a safe starting point (center of room bounds)
               let startX = 200;
               let startY = 200;
               if (points.length > 0) {
@@ -158,7 +154,7 @@ export default function SmartClassCanvas() {
                 y: startY,
                 width: 80,
                 height: 60,
-                color: `hsl(${Math.random() * 360}, 70%, 85%)`
+                color: `hsl(${Math.random() * 360}, 65%, 85%)`
               };
               setObjects([...objects, newObj]);
             }}
@@ -170,19 +166,19 @@ export default function SmartClassCanvas() {
             <div className="mb-4 w-full max-w-5xl flex justify-between items-end">
               <div>
                 <h2 className="text-lg font-headline font-bold mb-1 text-primary">
-                  {isLayoutLocked ? "Chế độ xem" : isLocked ? "Bố trí nội thất" : "Thiết kế cấu trúc"}
+                  {isLayoutLocked ? "Không gian đã hoàn thiện" : isLocked ? "Bố trí nội thất phòng học" : "Phác thảo cấu trúc phòng"}
                 </h2>
-                <p className="text-sm text-muted-foreground">
-                  {isLayoutLocked ? "Thiết kế đã hoàn thành và sẵn sàng đánh giá" : isLocked ? "Sắp xếp không gian học tập khoa học" : "Phác thảo tường và các ô cửa"}
+                <p className="text-sm text-muted-foreground italic">
+                  {isLayoutLocked ? "Hãy xem đánh giá AI ở bảng bên phải" : isLocked ? "Kéo thả và thay đổi kích thước bàn, ghế, tủ..." : "Vẽ tường, đặt cửa chính và cửa sổ (cố định)"}
                 </p>
               </div>
               <div className="flex gap-2">
-                 <Badge className="bg-primary/10 text-primary border-primary/20 flex gap-1.5 items-center">
-                  Zoom: {Math.round(zoom * 100)}%
+                 <Badge className="bg-primary/10 text-primary border-primary/20">
+                  {Math.round(zoom * 100)}%
                 </Badge>
                 {isLayoutLocked && (
-                  <Badge className="bg-green-100 text-green-700 border-green-200 flex gap-1.5 items-center">
-                    <ShieldCheck className="w-3 h-3" /> Thiết kế đã khóa
+                  <Badge className="bg-green-100 text-green-700 border-green-200">
+                    Sẵn sàng tối ưu
                   </Badge>
                 )}
               </div>
@@ -213,6 +209,7 @@ export default function SmartClassCanvas() {
             lines={lines} 
             openings={openings}
             objects={objects}
+            onApplyOptimization={setObjects}
           />
         </aside>
       </main>

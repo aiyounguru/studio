@@ -3,41 +3,37 @@
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { BrainCircuit, Lightbulb, Loader2, Sparkles, CheckCircle2, AlertTriangle, Sun, BookOpen, Coffee, ChevronRight } from 'lucide-react';
+import { BrainCircuit, Loader2, Sparkles, CheckCircle2, AlertTriangle, Sun, BookOpen, Coffee, Wand2, Zap } from 'lucide-react';
 import { evaluateLayout, AiLayoutEvaluationOutput } from '@/ai/flows/ai-layout-evaluation-flow';
-import { aiLayoutImprovementSuggestions, AILayoutImprovementSuggestionsOutput } from '@/ai/flows/ai-layout-improvement-suggestions';
-import { generateLayoutDescription } from '@/lib/classroom-utils';
-import { Point, Line, Opening, RoomObject } from '@/types/canvas';
+import { generateLayoutDescription, calculateOptimizedLayout } from '@/lib/classroom-utils';
+import { Point, Line, Opening, RoomObject, OptimizationGoal } from '@/types/canvas';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Progress } from '@/components/ui/progress';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import { Separator } from '@/components/ui/separator';
 
 interface AiFeedbackProps {
   points: Point[];
   lines: Line[];
   openings: Opening[];
   objects: RoomObject[];
+  onApplyOptimization: (newObjects: RoomObject[]) => void;
 }
 
-type AnalysisGoal = 'LEARNING' | 'REST' | 'LIGHTING';
-
-export function AiFeedback({ points, lines, openings, objects }: AiFeedbackProps) {
+export function AiFeedback({ points, lines, openings, objects, onApplyOptimization }: AiFeedbackProps) {
   const [loading, setLoading] = useState(false);
-  const [goalLoading, setGoalLoading] = useState(false);
+  const [optimizing, setOptimizing] = useState<OptimizationGoal | null>(null);
   const [evaluation, setEvaluation] = useState<AiLayoutEvaluationOutput | null>(null);
-  const [improvements, setImprovements] = useState<AILayoutImprovementSuggestionsOutput | null>(null);
-  const [activeGoal, setActiveGoal] = useState<AnalysisGoal>('LEARNING');
   const { toast } = useToast();
 
   const analyzeGeneral = async () => {
-    if (points.length < 3 && lines.length === 0) {
+    if (points.length < 3) {
       toast({
         variant: "destructive",
-        title: "Thiếu dữ liệu",
-        description: "Vui lòng vẽ ít nhất 3 bức tường để hệ thống có thể đánh giá."
+        title: "Chưa đủ dữ liệu",
+        description: "Vui lòng phác thảo tường phòng trước khi đánh giá."
       });
       return;
     }
@@ -49,50 +45,32 @@ export function AiFeedback({ points, lines, openings, objects }: AiFeedbackProps
         layoutDescription: description,
         rawState: { points, lines, openings, objects }
       });
-      
       setEvaluation(evalRes);
-      analyzeGoal('LEARNING');
-      
-      toast({
-        title: "Phân tích hoàn tất",
-        description: evalRes.assessment.includes("Phân tích Nội bộ") 
-          ? "Đã chấm điểm bằng Engine nội bộ." 
-          : "Đã chấm điểm thành công bằng AI."
-      });
-    } catch (error: any) {
-      console.error("Evaluation failed:", error);
-      toast({
-        variant: "destructive",
-        title: "Lỗi phân tích",
-        description: "Không thể thực hiện đánh giá ngay lúc này."
-      });
+      toast({ title: "Đánh giá thành công", description: "Hệ thống đã phân tích xong góc học tập của bạn." });
+    } catch (error) {
+      toast({ variant: "destructive", title: "Lỗi", description: "Không thể thực hiện đánh giá." });
     } finally {
       setLoading(false);
     }
   };
 
-  const analyzeGoal = async (goal: AnalysisGoal) => {
-    setActiveGoal(goal);
-    setGoalLoading(true);
-    try {
-      const description = generateLayoutDescription(points, lines, openings, objects);
-      const improveRes = await aiLayoutImprovementSuggestions({ 
-        drawnLayoutDescription: description,
-        goal,
-        rawState: { openings, objects }
-      });
-      setImprovements(improveRes);
-    } catch (error: any) {
-      console.error("Goal suggestions failed:", error);
-    } finally {
-      setGoalLoading(false);
+  const handleOptimize = (goal: OptimizationGoal) => {
+    if (objects.length === 0) {
+      toast({ variant: "destructive", title: "Không có đồ vật", description: "Thêm ít nhất một đồ vật để sắp xếp." });
+      return;
     }
-  };
 
-  const getScoreColor = (score: number) => {
-    if (score >= 80) return "text-green-600";
-    if (score >= 50) return "text-orange-500";
-    return "text-red-500";
+    setOptimizing(goal);
+    // Giả lập thời gian AI tính toán
+    setTimeout(() => {
+      const optimized = calculateOptimizedLayout(points, openings, objects, goal);
+      onApplyOptimization(optimized);
+      setOptimizing(null);
+      toast({
+        title: "Đã tối ưu!",
+        description: `Đồ vật đã được sắp xếp lại theo mục tiêu: ${goal === 'LEARNING' ? 'Tập trung học tập' : goal === 'REST' ? 'Thư giãn' : 'Tận dụng ánh sáng'}.`
+      });
+    }, 800);
   };
 
   return (
@@ -103,114 +81,117 @@ export function AiFeedback({ points, lines, openings, objects }: AiFeedbackProps
         className="w-full h-12 bg-primary hover:bg-primary/90 text-primary-foreground font-bold shadow-lg gap-2"
       >
         {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Sparkles className="w-5 h-5" />}
-        Đánh giá & Chấm điểm
+        Đánh giá phòng học
       </Button>
 
       <ScrollArea className="flex-1">
-        <div className="space-y-4 pr-3">
+        <div className="space-y-4 pr-3 pb-6">
           {evaluation && (
-            <Card className="border-primary/20 overflow-hidden shadow-sm">
-              <CardHeader className="bg-primary/5 p-4 flex flex-col gap-3">
-                <div className="flex justify-between items-center">
-                  <div className="flex items-center gap-2">
-                    <BrainCircuit className="w-5 h-5 text-primary" />
-                    <CardTitle className="text-sm font-bold">Chỉ số thiết kế</CardTitle>
-                  </div>
-                  <Badge variant="outline" className={cn("text-lg font-black", getScoreColor(evaluation.score))}>
-                    {evaluation.score}/100
-                  </Badge>
-                </div>
-                <Progress value={evaluation.score} className="h-2" />
-              </CardHeader>
-              <CardContent className="p-4 space-y-4">
-                <p className="text-sm text-muted-foreground leading-relaxed italic">
-                  &quot;{evaluation.assessment}&quot;
-                </p>
-                
-                <div className="grid grid-cols-1 gap-4">
-                  <div className="space-y-2">
-                    <h4 className="text-[10px] font-black text-green-600 uppercase tracking-widest flex items-center gap-1">
-                      <CheckCircle2 className="w-3 h-3" /> Điểm mạnh
-                    </h4>
-                    {evaluation.strengths.map((s, i) => (
-                      <div key={i} className="text-xs bg-green-50 p-2 rounded-md border border-green-100 flex gap-2">
-                        <span className="text-green-600 font-bold">•</span>
-                        {s}
-                      </div>
-                    ))}
-                  </div>
-                  <div className="space-y-2">
-                    <h4 className="text-[10px] font-black text-orange-600 uppercase tracking-widest flex items-center gap-1">
-                      <AlertTriangle className="w-3 h-3" /> Cần cải thiện
-                    </h4>
-                    {evaluation.weaknesses.map((w, i) => (
-                      <div key={i} className="text-xs bg-orange-50 p-2 rounded-md border border-orange-100 flex gap-2">
-                        <span className="text-orange-600 font-bold">•</span>
-                        {w}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          )}
-
-          {evaluation && (
-            <div className="space-y-3">
-              <div className="flex items-center gap-2 px-1">
-                <Lightbulb className="w-4 h-4 text-accent" />
-                <h3 className="text-sm font-bold text-primary">Tối ưu theo mục đích</h3>
-              </div>
-              
-              <Tabs value={activeGoal} onValueChange={(v) => analyzeGoal(v as AnalysisGoal)}>
-                <TabsList className="grid grid-cols-3 w-full h-9 p-1">
-                  <TabsTrigger value="LEARNING" className="text-[10px] font-bold gap-1">
-                    <BookOpen className="w-3 h-3" /> Học tập
-                  </TabsTrigger>
-                  <TabsTrigger value="REST" className="text-[10px] font-bold gap-1">
-                    <Coffee className="w-3 h-3" /> Nghỉ ngơi
-                  </TabsTrigger>
-                  <TabsTrigger value="LIGHTING" className="text-[10px] font-bold gap-1">
-                    <Sun className="w-3 h-3" /> Ánh sáng
-                  </TabsTrigger>
-                </TabsList>
-                
-                <div className="mt-3">
-                  {goalLoading ? (
-                    <div className="flex flex-col items-center justify-center py-8 text-muted-foreground gap-2">
-                      <Loader2 className="w-6 h-6 animate-spin text-accent" />
-                      <span className="text-xs font-medium">Đang tính toán...</span>
+            <>
+              <Card className="border-primary/20 overflow-hidden shadow-sm">
+                <CardHeader className="bg-primary/5 p-4 flex flex-col gap-3">
+                  <div className="flex justify-between items-center">
+                    <div className="flex items-center gap-2">
+                      <BrainCircuit className="w-5 h-5 text-primary" />
+                      <CardTitle className="text-sm font-bold">Chỉ số phòng học</CardTitle>
                     </div>
-                  ) : improvements && (
-                    <div className="space-y-3">
-                      {improvements.suggestions.map((s, i) => (
-                        <Card key={i} className="border-accent/20 bg-accent/5">
-                          <CardContent className="p-3 space-y-2">
-                            <h5 className="text-xs font-bold text-accent-foreground flex items-center gap-2">
-                              <ChevronRight className="w-3 h-3" /> {s.title}
-                            </h5>
-                            <p className="text-[11px] leading-relaxed">{s.description}</p>
-                            <div className="text-[10px] text-muted-foreground bg-white/50 p-1.5 rounded italic">
-                              Lý do: {s.reason}
-                            </div>
-                          </CardContent>
-                        </Card>
+                    <Badge variant="outline" className={cn("text-lg font-black", evaluation.score > 70 ? "text-green-600" : "text-orange-500")}>
+                      {evaluation.score}/100
+                    </Badge>
+                  </div>
+                  <Progress value={evaluation.score} className="h-2" />
+                </CardHeader>
+                <CardContent className="p-4 space-y-4">
+                  <p className="text-sm text-muted-foreground italic leading-relaxed">
+                    &quot;{evaluation.assessment}&quot;
+                  </p>
+                  
+                  <div className="space-y-3">
+                    <div className="space-y-2">
+                      <h4 className="text-[10px] font-black text-green-600 uppercase tracking-widest flex items-center gap-1">
+                        <CheckCircle2 className="w-3 h-3" /> Ưu điểm
+                      </h4>
+                      {evaluation.strengths.map((s, i) => (
+                        <div key={i} className="text-[11px] bg-green-50 p-2 rounded-md border border-green-100 flex gap-2">
+                          <span className="text-green-600 font-bold">•</span> {s}
+                        </div>
                       ))}
                     </div>
-                  )}
+                    <div className="space-y-2">
+                      <h4 className="text-[10px] font-black text-orange-600 uppercase tracking-widest flex items-center gap-1">
+                        <AlertTriangle className="w-3 h-3" /> Lưu ý
+                      </h4>
+                      {evaluation.weaknesses.map((w, i) => (
+                        <div key={i} className="text-[11px] bg-orange-50 p-2 rounded-md border border-orange-100 flex gap-2">
+                          <span className="text-orange-600 font-bold">•</span> {w}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Separator className="my-2" />
+
+              <div className="space-y-3">
+                <div className="flex items-center gap-2 px-1">
+                  <Wand2 className="w-4 h-4 text-accent" />
+                  <h3 className="text-sm font-bold text-primary">Công cụ tối ưu tự động</h3>
                 </div>
-              </Tabs>
-            </div>
+                <p className="text-[11px] text-muted-foreground px-1 mb-2">
+                  Hệ thống sẽ tự động sắp xếp lại đồ vật (giữ nguyên cửa sổ/cửa chính).
+                </p>
+
+                <div className="grid grid-cols-1 gap-2">
+                  <Button 
+                    variant="outline" 
+                    className="justify-start h-12 gap-3 hover:bg-blue-50 hover:border-blue-200"
+                    onClick={() => handleOptimize('LEARNING')}
+                    disabled={!!optimizing}
+                  >
+                    {optimizing === 'LEARNING' ? <Loader2 className="w-4 h-4 animate-spin" /> : <BookOpen className="w-4 h-4 text-blue-600" />}
+                    <div className="flex flex-col items-start text-left">
+                      <span className="text-xs font-bold">Tối ưu Học tập</span>
+                      <span className="text-[9px] opacity-70">Sắp xếp yên tĩnh, tập trung cao</span>
+                    </div>
+                  </Button>
+
+                  <Button 
+                    variant="outline" 
+                    className="justify-start h-12 gap-3 hover:bg-orange-50 hover:border-orange-200"
+                    onClick={() => handleOptimize('REST')}
+                    disabled={!!optimizing}
+                  >
+                    {optimizing === 'REST' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Coffee className="w-4 h-4 text-orange-600" />}
+                    <div className="flex flex-col items-start text-left">
+                      <span className="text-xs font-bold">Tối ưu Nghỉ ngơi</span>
+                      <span className="text-[9px] opacity-70">Không gian thoáng, góc thư giãn</span>
+                    </div>
+                  </Button>
+
+                  <Button 
+                    variant="outline" 
+                    className="justify-start h-12 gap-3 hover:bg-yellow-50 hover:border-yellow-200"
+                    onClick={() => handleOptimize('LIGHTING')}
+                    disabled={!!optimizing}
+                  >
+                    {optimizing === 'LIGHTING' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sun className="w-4 h-4 text-yellow-600" />}
+                    <div className="flex flex-col items-start text-left">
+                      <span className="text-xs font-bold">Tối ưu Ánh sáng</span>
+                      <span className="text-[9px] opacity-70">Tận dụng tối đa nắng mặt trời</span>
+                    </div>
+                  </Button>
+                </div>
+              </div>
+            </>
           )}
 
           {!evaluation && !loading && (
             <div className="flex flex-col items-center justify-center py-12 text-center px-4 bg-muted/30 rounded-xl border border-dashed border-primary/20">
-              <div className="bg-white p-4 rounded-full mb-4 shadow-sm">
-                <BrainCircuit className="w-10 h-10 text-primary/40" />
-              </div>
-              <h3 className="font-headline text-sm font-bold mb-2">Chưa có dữ liệu đánh giá</h3>
+              <Zap className="w-10 h-10 text-primary/40 mb-4" />
+              <h3 className="font-headline text-sm font-bold mb-2">Chờ phân tích</h3>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Sau khi vẽ tường và đặt đồ vật, hãy nhấn nút phía trên để xem phân tích khoa học không gian của bạn.
+                Sau khi vẽ xong phòng và đặt đồ vật, nhấn nút trên cùng để kích hoạt công cụ tối ưu hóa.
               </p>
             </div>
           )}

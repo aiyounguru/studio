@@ -43,3 +43,5 @@ export type Tool =
   | 'DELETE_OBJECT' 
   | 'PAN'
   | 'VIEW_ONLY';
+
+export type OptimizationGoal = 'LEARNING' | 'REST' | 'LIGHTING';
