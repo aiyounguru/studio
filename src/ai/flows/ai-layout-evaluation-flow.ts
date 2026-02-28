@@ -28,7 +28,7 @@ export async function evaluateLayout(
 
 const evaluateLayoutPrompt = ai.definePrompt({
   name: 'evaluateLayoutPrompt',
-  model: 'googleai/gemini-1.5-flash',
+  model: 'googleai/gemini-1.5-flash-latest',
   input: {schema: AiLayoutEvaluationInputSchema},
   output: {schema: AiLayoutEvaluationOutputSchema},
   config: {
