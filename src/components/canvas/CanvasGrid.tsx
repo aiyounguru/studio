@@ -50,16 +50,36 @@ export function CanvasGrid({
     };
   };
 
-  const getRoomBounds = () => {
-    if (points.length === 0) return { minX: 0, minY: 0, maxX: 2000, maxY: 1500 };
-    const xs = points.map(p => p.x);
-    const ys = points.map(p => p.y);
-    return {
-      minX: Math.min(...xs),
-      minY: Math.min(...ys),
-      maxX: Math.max(...xs),
-      maxY: Math.max(...ys)
-    };
+  // Thuật toán Ray-casting để kiểm tra xem một điểm có nằm trong phòng không
+  const isPointInRoom = (x: number, y: number) => {
+    if (points.length < 3) return true; // Nếu chưa có phòng thì cho phép thoải mái
+
+    // Chúng ta cần danh sách các điểm theo thứ tự bao quanh phòng
+    // Vì người dùng vẽ tự do, chúng ta sẽ dựa vào các đường line để tạo chuỗi các cạnh
+    let inside = false;
+    for (let i = 0, j = lines.length - 1; i < lines.length; j = i++) {
+      const p1 = points[lines[i].start];
+      const p2 = points[lines[i].end];
+      if (!p1 || !p2) continue;
+
+      const intersect = ((p1.y > y) !== (p2.y > y)) &&
+        (x < (p2.x - p1.x) * (y - p1.y) / (p2.y - p1.y) + p1.x);
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  };
+
+  // Kiểm tra xem toàn bộ hình chữ nhật đồ vật có nằm trong phòng không
+  const isObjectInsideRoom = (rect: {x: number, y: number, w: number, h: number}) => {
+    // Kiểm tra 4 góc và điểm giữa của đồ vật để đảm bảo an toàn hơn
+    const corners = [
+      { x: rect.x, y: rect.y },
+      { x: rect.x + rect.w, y: rect.y },
+      { x: rect.x, y: rect.y + rect.h },
+      { x: rect.x + rect.w, y: rect.y + rect.h },
+      { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }
+    ];
+    return corners.every(c => isPointInRoom(c.x, c.y));
   };
 
   const isOverlap = (rect1: {x: number, y: number, w: number, h: number}, rect2: {x: number, y: number, w: number, h: number}) => {
@@ -72,7 +92,6 @@ export function CanvasGrid({
   const handleCanvasMouseDown = (e: React.MouseEvent) => {
     const { x, y } = getExactCoords(e.clientX, e.clientY);
 
-    // Pan Tool logic
     if (tool === 'PAN' || e.button === 1) {
       setPanning(true);
       setDragOffset({ x: e.clientX, y: e.clientY });
@@ -91,7 +110,7 @@ export function CanvasGrid({
           return;
         }
 
-        const handleSize = 20 / zoom;
+        const handleSize = 24 / zoom;
         const isResizeHandle = x >= (clickedObj.x + clickedObj.width - handleSize) && 
                                y >= (clickedObj.y + clickedObj.height - handleSize);
 
@@ -121,51 +140,46 @@ export function CanvasGrid({
 
     if (draggingObjectId) {
       const { x, y } = getExactCoords(e.clientX, e.clientY);
-      const bounds = getRoomBounds();
       
       onUpdateObjects(objects.map(obj => {
         if (obj.id === draggingObjectId) {
-          let newX = x - dragOffset.x;
-          let newY = y - dragOffset.y;
-
-          // Wall Constraints (Enhanced to prevent "leak" at corners)
-          // We add a small buffer (1px) to ensure objects stay strictly inside
-          newX = Math.max(bounds.minX + 1, Math.min(bounds.maxX - obj.width - 1, newX));
-          newY = Math.max(bounds.minY + 1, Math.min(bounds.maxY - obj.height - 1, newY));
-
-          // Object Collision
-          const otherObjects = objects.filter(o => o.id !== draggingObjectId);
+          const newX = x - dragOffset.x;
+          const newY = y - dragOffset.y;
           const currentRect = { x: newX, y: newY, w: obj.width, h: obj.height };
+
+          // Kiểm tra va chạm với các đồ vật khác
+          const otherObjects = objects.filter(o => o.id !== draggingObjectId);
           const hasCollision = otherObjects.some(other => 
             isOverlap(currentRect, { x: other.x, y: other.y, w: other.width, h: other.height })
           );
 
-          if (hasCollision) return obj;
+          // Kiểm tra xem có nằm trong phòng không (Point-in-Polygon)
+          const isInside = isObjectInsideRoom(currentRect);
+
+          if (hasCollision || !isInside) return obj;
           return { ...obj, x: newX, y: newY };
         }
         return obj;
       }));
     } else if (resizingObjectId) {
       const { x, y } = getExactCoords(e.clientX, e.clientY);
-      const bounds = getRoomBounds();
 
       onUpdateObjects(objects.map(obj => {
         if (obj.id === resizingObjectId) {
-          let newWidth = Math.max(40, x - obj.x);
-          let newHeight = Math.max(40, y - obj.y);
-
-          // Constraints
-          newWidth = Math.min(newWidth, bounds.maxX - obj.x - 1);
-          newHeight = Math.min(newHeight, bounds.maxY - obj.y - 1);
-
-          // Object Collision during resize
-          const otherObjects = objects.filter(o => o.id !== resizingObjectId);
+          const newWidth = Math.max(40, x - obj.x);
+          const newHeight = Math.max(40, y - obj.y);
           const currentRect = { x: obj.x, y: obj.y, w: newWidth, h: newHeight };
+
+          // Kiểm tra va chạm đồ vật khác khi resize
+          const otherObjects = objects.filter(o => o.id !== resizingObjectId);
           const hasCollision = otherObjects.some(other => 
             isOverlap(currentRect, { x: other.x, y: other.y, w: other.width, h: other.height })
           );
 
-          if (hasCollision) return obj;
+          // Kiểm tra xem có nằm trong phòng không
+          const isInside = isObjectInsideRoom(currentRect);
+
+          if (hasCollision || !isInside) return obj;
           return { ...obj, width: newWidth, height: newHeight };
         }
         return obj;
@@ -197,10 +211,10 @@ export function CanvasGrid({
   };
 
   const handleCanvasClick = (e: React.MouseEvent) => {
-    if (isLocked || panning || tool === 'PAN') return;
+    if (tool === 'PAN' || panning) return;
     const { x, y } = getSnappedCoords(e.clientX, e.clientY);
 
-    if (tool === 'POINT') {
+    if (!isLocked && tool === 'POINT') {
       const existingPointIndex = points.findIndex(p => p.x === x && p.y === y);
       if (existingPointIndex === -1) {
         onUpdate([...points, { x, y, id: crypto.randomUUID() }], lines);
@@ -246,7 +260,10 @@ export function CanvasGrid({
         ref={containerRef}
         width="2000"
         height="1500"
-        className={cn("canvas-grid origin-top-left bg-white transition-cursor duration-75", tool === 'PAN' ? 'cursor-grab active:cursor-grabbing' : 'cursor-crosshair')}
+        className={cn(
+          "canvas-grid origin-top-left bg-white", 
+          tool === 'PAN' ? 'cursor-grab active:cursor-grabbing' : 'cursor-crosshair'
+        )}
         style={{ transform: `scale(${zoom}) translate(${viewOffset.x}px, ${viewOffset.y}px)` }}
         onClick={handleCanvasClick}
         onMouseDown={handleCanvasMouseDown}
@@ -278,12 +295,17 @@ export function CanvasGrid({
               strokeWidth="6"
               strokeLinecap="round"
               className={cn("transition-colors", !isLocked && tool === 'DELETE_LINE' ? "hover:stroke-destructive cursor-pointer" : "")}
-              onClick={(e) => { e.stopPropagation(); if (tool === 'DELETE_LINE') onUpdate(points, lines.filter(l => l.id !== line.id)); }}
+              onClick={(e) => { 
+                e.stopPropagation(); 
+                if (tool === 'DELETE_LINE' && !isLocked) {
+                  onUpdate(points, lines.filter(l => l.id !== line.id)); 
+                }
+              }}
             />
           );
         })}
 
-        {/* Openings (Windows/Doors) */}
+        {/* Openings */}
         {openings.map((opening) => (
           <line
             key={opening.id}
@@ -295,11 +317,13 @@ export function CanvasGrid({
             strokeWidth="10"
             strokeLinecap="butt"
             className={cn("cursor-pointer", tool === 'DELETE_OPENING' ? 'hover:stroke-destructive' : '')}
-            onClick={(e) => { e.stopPropagation(); if (tool === 'DELETE_OPENING') onUpdateOpenings(openings.filter(o => o.id !== opening.id)); }}
+            onClick={(e) => { 
+              e.stopPropagation(); 
+              if (tool === 'DELETE_OPENING') onUpdateOpenings(openings.filter(o => o.id !== opening.id)); 
+            }}
           />
         ))}
 
-        {/* Drawing Preview for Opening */}
         {drawingOpening && (
            <line
            x1={drawingOpening.startX}
@@ -343,12 +367,11 @@ export function CanvasGrid({
               {obj.name}
             </text>
             
-            {/* Resize handle */}
             {isLocked && tool === 'OBJECT_SELECT' && (
               <circle
                 cx={obj.width}
                 cy={obj.height}
-                r={8 / zoom}
+                r={10 / zoom}
                 fill="hsl(var(--primary))"
                 className="cursor-nwse-resize hover:fill-accent transition-colors"
               />
@@ -356,11 +379,10 @@ export function CanvasGrid({
           </g>
         ))}
 
-        {/* Build mode points */}
+        {/* Points */}
         {!isLocked && points.map((point, index) => (
           <g key={point.id} className="cursor-pointer" onClick={(e) => handlePointClick(e, index)}>
-            {/* Larger transparent area for easier interaction without jitter */}
-            <circle cx={point.x} cy={point.y} r={15 / zoom} fill="transparent" />
+            <circle cx={point.x} cy={point.y} r={12 / zoom} fill="transparent" />
             <circle
               cx={point.x}
               cy={point.y}

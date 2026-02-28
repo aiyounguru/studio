@@ -16,7 +16,8 @@ import {
   XCircle,
   Square,
   DoorOpen,
-  Hand
+  Hand,
+  Scissors
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
@@ -37,12 +38,13 @@ export function Toolbox({ currentTool, onToolSelect, onClear, isLocked, zoom, on
   const [objName, setObjName] = useState('');
 
   const wallTools = [
-    { id: 'POINT' as Tool, icon: PlusCircle, label: 'Thêm điểm', desc: 'Nhấp vào lưới' },
+    { id: 'POINT' as Tool, icon: PlusCircle, label: 'Thêm điểm', desc: 'Nhấp trên lưới' },
     { id: 'LINE' as Tool, icon: Link2, label: 'Nối tường', desc: 'Chọn 2 điểm' },
     { id: 'WINDOW' as Tool, icon: Square, label: 'Cửa sổ', desc: 'Kéo trên tường' },
     { id: 'DOOR' as Tool, icon: DoorOpen, label: 'Cửa ra vào', desc: 'Kéo trên tường' },
-    { id: 'DELETE_POINT' as Tool, icon: Eraser, label: 'Xóa điểm', desc: 'Nhấp để xóa' },
-    { id: 'DELETE_OPENING' as Tool, icon: Trash2, label: 'Xóa ô cửa', desc: 'Nhấp vào cửa' },
+    { id: 'DELETE_POINT' as Tool, icon: Scissors, label: 'Xóa điểm', desc: 'Nhấp điểm' },
+    { id: 'DELETE_LINE' as Tool, icon: Eraser, label: 'Xóa tường', desc: 'Nhấp tường' },
+    { id: 'DELETE_OPENING' as Tool, icon: Trash2, label: 'Xóa ô cửa', desc: 'Nhấp cửa' },
   ];
 
   const handleAddObj = (e: React.FormEvent) => {
@@ -60,6 +62,14 @@ export function Toolbox({ currentTool, onToolSelect, onClear, isLocked, zoom, on
     if (type === 'reset') onZoomChange(1);
   };
 
+  const handleTogglePan = () => {
+    if (currentTool === 'PAN') {
+      onToolSelect(isLocked ? 'OBJECT_SELECT' : 'POINT');
+    } else {
+      onToolSelect('PAN');
+    }
+  };
+
   return (
     <div className="space-y-4">
       {/* Zoom & Navigation Controls */}
@@ -69,8 +79,8 @@ export function Toolbox({ currentTool, onToolSelect, onClear, isLocked, zoom, on
             variant={currentTool === 'PAN' ? 'default' : 'outline'} 
             size="icon" 
             className={cn("h-8 w-8", currentTool === 'PAN' && "bg-primary text-primary-foreground")} 
-            onClick={() => onToolSelect(currentTool === 'PAN' ? (isLocked ? 'OBJECT_SELECT' : 'POINT') : 'PAN')} 
-            title="Di chuyển màn hình"
+            onClick={handleTogglePan} 
+            title="Di chuyển màn hình (Pan)"
           >
             <Hand className="w-4 h-4" />
           </Button>
@@ -109,9 +119,7 @@ export function Toolbox({ currentTool, onToolSelect, onClear, isLocked, zoom, on
                   onClick={() => onToolSelect(tool.id)}
                 >
                   <tool.icon className="w-4 h-4" />
-                  <div className="flex flex-col items-start text-left">
-                    <span className="text-[11px] font-bold leading-none">{tool.label}</span>
-                  </div>
+                  <span className="text-[11px] font-bold leading-none">{tool.label}</span>
                 </Button>
               ))}
             </div>
@@ -126,7 +134,7 @@ export function Toolbox({ currentTool, onToolSelect, onClear, isLocked, zoom, on
                     onChange={(e) => setObjName(e.target.value)}
                     className="h-9 text-xs"
                   />
-                  <Button type="submit" size="sm" disabled={currentTool === 'PAN'} className="bg-accent text-accent-foreground shrink-0">
+                  <Button type="submit" size="sm" disabled={currentTool === 'PAN' || !objName.trim()} className="bg-accent text-accent-foreground shrink-0">
                     <Plus className="w-4 h-4" />
                   </Button>
                 </div>
