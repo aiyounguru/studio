@@ -4,8 +4,8 @@
  * @fileOverview A Genkit flow for evaluating classroom layouts with scoring and detailed analysis.
  */
 
-import {ai} from '@/ai/genkit';
-import {z} from 'genkit';
+import { ai } from '@/ai/genkit';
+import { z } from 'genkit';
 
 const AiLayoutEvaluationInputSchema = z.object({
   layoutDescription: z.string(),
@@ -29,8 +29,8 @@ export async function evaluateLayout(
 const evaluateLayoutPrompt = ai.definePrompt({
   name: 'evaluateLayoutPrompt',
   model: 'googleai/gemini-1.5-flash',
-  input: {schema: AiLayoutEvaluationInputSchema},
-  output: {schema: AiLayoutEvaluationOutputSchema},
+  input: { schema: AiLayoutEvaluationInputSchema },
+  output: { schema: AiLayoutEvaluationOutputSchema },
   config: {
     safetySettings: [
       { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_NONE' },
@@ -58,8 +58,8 @@ const evaluateLayoutFlow = ai.defineFlow(
     inputSchema: AiLayoutEvaluationInputSchema,
     outputSchema: AiLayoutEvaluationOutputSchema,
   },
-  async input => {
-    const {output} = await evaluateLayoutPrompt(input);
+  async (input) => {
+    const { output } = await evaluateLayoutPrompt(input);
     if (!output) throw new Error("AI không thể tạo phản hồi đánh giá. Vui lòng thử lại.");
     return output;
   }
