@@ -4,7 +4,7 @@
  * @fileOverview A Genkit flow for evaluating classroom layouts with scoring and detailed analysis.
  */
 
-import {ai, googleAIPlugin} from '@/ai/genkit';
+import {ai, classroomModel} from '@/ai/genkit';
 import {z} from 'genkit';
 
 const AiLayoutEvaluationInputSchema = z.object({
@@ -28,8 +28,7 @@ export async function evaluateLayout(
 
 const evaluateLayoutPrompt = ai.definePrompt({
   name: 'evaluateLayoutPrompt',
-  // Sử dụng tham chiếu mô hình trực tiếp từ plugin để tránh lỗi 404
-  model: googleAIPlugin.model('gemini-1.5-flash'),
+  model: classroomModel,
   input: {schema: AiLayoutEvaluationInputSchema},
   output: {schema: AiLayoutEvaluationOutputSchema},
   config: {
