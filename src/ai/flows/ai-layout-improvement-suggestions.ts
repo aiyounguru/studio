@@ -4,7 +4,7 @@
  * @fileOverview AI suggestions flow focused on specific goals like Learning, Rest, or Lighting.
  */
 
-import { ai } from '@/ai/genkit';
+import { ai, googleAIPlugin } from '@/ai/genkit';
 import { z } from 'genkit';
 
 const AILayoutImprovementSuggestionsInputSchema = z.object({
@@ -38,7 +38,8 @@ export async function aiLayoutImprovementSuggestions(
 
 const prompt = ai.definePrompt({
   name: 'aiLayoutImprovementSuggestionsPrompt',
-  model: 'googleai/gemini-1.5-flash',
+  // Sử dụng tham chiếu mô hình trực tiếp từ plugin để tránh lỗi 404
+  model: googleAIPlugin.model('gemini-1.5-flash'),
   input: { schema: AILayoutImprovementSuggestionsInputSchema },
   output: { schema: AILayoutImprovementSuggestionsOutputSchema },
   config: {
