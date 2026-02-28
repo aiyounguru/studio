@@ -5,6 +5,7 @@
  */
 
 import { ai } from '@/ai/genkit';
+import { googleAI } from '@genkit-ai/google-genai';
 import { z } from 'genkit';
 
 const AILayoutImprovementSuggestionsInputSchema = z.object({
@@ -38,6 +39,7 @@ export async function aiLayoutImprovementSuggestions(
 
 const prompt = ai.definePrompt({
   name: 'aiLayoutImprovementSuggestionsPrompt',
+  model: googleAI.model('gemini-1.5-flash'),
   input: { schema: AILayoutImprovementSuggestionsInputSchema },
   output: { schema: AILayoutImprovementSuggestionsOutputSchema },
   config: {
