@@ -12,6 +12,8 @@ import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useToast } from '@/hooks/use-toast';
+import { cn } from '@/lib/utils';
 
 interface AiFeedbackProps {
   points: Point[];
@@ -28,18 +30,40 @@ export function AiFeedback({ points, lines, openings, objects }: AiFeedbackProps
   const [evaluation, setEvaluation] = useState<AiLayoutEvaluationOutput | null>(null);
   const [improvements, setImprovements] = useState<AILayoutImprovementSuggestionsOutput | null>(null);
   const [activeGoal, setActiveGoal] = useState<AnalysisGoal>('LEARNING');
+  const { toast } = useToast();
 
   const analyzeGeneral = async () => {
-    if (points.length < 3) return;
+    if (points.length < 3) {
+      toast({
+        variant: "destructive",
+        title: "Thiếu dữ liệu",
+        description: "Vui lòng vẽ ít nhất 3 bức tường để AI có thể đánh giá."
+      });
+      return;
+    }
+
     setLoading(true);
     try {
       const description = generateLayoutDescription(points, lines, openings, objects);
       const evalRes = await evaluateLayout({ layoutDescription: description });
+      
+      if (!evalRes) throw new Error("AI không trả về kết quả.");
+      
       setEvaluation(evalRes);
-      // Khi phân tích tổng quát xong, tự động gọi phân tích mục tiêu mặc định
+      // Tự động phân tích mục tiêu mặc định
       analyzeGoal('LEARNING');
-    } catch (error) {
+      
+      toast({
+        title: "Đã xong!",
+        description: "Bản vẽ của bạn đã được AI phân tích thành công."
+      });
+    } catch (error: any) {
       console.error("AI Evaluation failed:", error);
+      toast({
+        variant: "destructive",
+        title: "Lỗi phân tích",
+        description: error.message || "Đã có lỗi xảy ra khi gọi AI. Vui lòng kiểm tra API Key."
+      });
     } finally {
       setLoading(false);
     }
@@ -55,8 +79,13 @@ export function AiFeedback({ points, lines, openings, objects }: AiFeedbackProps
         goal 
       });
       setImprovements(improveRes);
-    } catch (error) {
+    } catch (error: any) {
       console.error("AI Goal suggestions failed:", error);
+      toast({
+        variant: "destructive",
+        title: "Lỗi gợi ý",
+        description: "Không thể lấy gợi ý từ AI."
+      });
     } finally {
       setGoalLoading(false);
     }
@@ -129,7 +158,7 @@ export function AiFeedback({ points, lines, openings, objects }: AiFeedbackProps
                 <h3 className="text-sm font-bold text-primary">Tối ưu theo mục đích</h3>
               </div>
               
-              <Tabs defaultValue="LEARNING" onValueChange={(v) => analyzeGoal(v as AnalysisGoal)}>
+              <Tabs value={activeGoal} onValueChange={(v) => analyzeGoal(v as AnalysisGoal)}>
                 <TabsList className="grid grid-cols-3 w-full h-9 p-1">
                   <TabsTrigger value="LEARNING" className="text-[10px] font-bold gap-1">
                     <BookOpen className="w-3 h-3" /> Học tập
@@ -185,8 +214,4 @@ export function AiFeedback({ points, lines, openings, objects }: AiFeedbackProps
       </ScrollArea>
     </div>
   );
-}
-
-function cn(...inputs: any[]) {
-  return inputs.filter(Boolean).join(' ');
 }

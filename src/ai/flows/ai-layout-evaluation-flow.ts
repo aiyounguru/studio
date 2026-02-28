@@ -29,14 +29,22 @@ const evaluateLayoutPrompt = ai.definePrompt({
   name: 'evaluateLayoutPrompt',
   input: {schema: AiLayoutEvaluationInputSchema},
   output: {schema: AiLayoutEvaluationOutputSchema},
+  config: {
+    safetySettings: [
+      { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_ONLY_HIGH' },
+      { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_ONLY_HIGH' },
+      { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_ONLY_HIGH' },
+      { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_ONLY_HIGH' },
+    ]
+  },
   prompt: `Bạn là một chuyên gia thiết kế kiến trúc nội thất lớp học. 
 Nhiệm vụ của bạn là đánh giá bản vẽ lớp học dựa trên các tiêu chí: Luồng di chuyển, Khả năng tiếp cận, Sự thông thoáng, và Bố trí nội thất.
 
 Hãy cung cấp:
 1. Một điểm số từ 0-100.
-2. Một đoạn nhận xét tổng quát.
+2. Một đoạn nhận xét tổng quát (khoảng 2-3 câu).
 3. Danh sách các điểm mạnh nổi bật.
-4. Danh sách các điểm yếu cần khắc phục.
+4. Danh sách các điểm yếu hoặc điểm cần cải thiện.
 
 Thông tin bản vẽ:
 {{{layoutDescription}}}`,
@@ -50,6 +58,7 @@ const evaluateLayoutFlow = ai.defineFlow(
   },
   async input => {
     const {output} = await evaluateLayoutPrompt(input);
-    return output!;
+    if (!output) throw new Error("AI không thể tạo phản hồi đánh giá.");
+    return output;
   }
 );
