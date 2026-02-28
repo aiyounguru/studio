@@ -5,7 +5,7 @@ import { CanvasGrid } from '@/components/canvas/CanvasGrid';
 import { Toolbox } from '@/components/canvas/Toolbox';
 import { AiFeedback } from '@/components/ai/AiFeedback';
 import { Point, Line, Tool, RoomObject, Opening } from '@/types/canvas';
-import { Layout, Palette, Home, Lock, Unlock, CheckCircle2, ShieldCheck, Settings2, Sparkles } from 'lucide-react';
+import { Home, Lock, Unlock, CheckCircle2, ShieldCheck, Settings2, RotateCcw } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
@@ -14,6 +14,7 @@ export default function SmartClassCanvas() {
   const [lines, setLines] = useState<Line[]>([]);
   const [objects, setObjects] = useState<RoomObject[]>([]);
   const [openings, setOpenings] = useState<Opening[]>([]);
+  const [backupObjects, setBackupObjects] = useState<RoomObject[] | null>(null);
   const [currentTool, setCurrentTool] = useState<Tool>('POINT');
   const [isLocked, setIsLocked] = useState(false); 
   const [isLayoutLocked, setIsLayoutLocked] = useState(false); 
@@ -22,7 +23,7 @@ export default function SmartClassCanvas() {
   const [viewOffset, setViewOffset] = useState({ x: 0, y: 0 });
 
   useEffect(() => {
-    const saved = localStorage.getItem('study_room_canvas_state_v1');
+    const saved = localStorage.getItem('study_room_canvas_state_v2');
     if (saved) {
       try {
         const data = JSON.parse(saved);
@@ -43,7 +44,7 @@ export default function SmartClassCanvas() {
 
   useEffect(() => {
     if (hasLoaded) {
-      localStorage.setItem('study_room_canvas_state_v1', JSON.stringify({ 
+      localStorage.setItem('study_room_canvas_state_v2', JSON.stringify({ 
         points, lines, objects, openings, isLocked, isLayoutLocked 
       }));
     }
@@ -55,6 +56,7 @@ export default function SmartClassCanvas() {
       setLines([]);
       setObjects([]);
       setOpenings([]);
+      setBackupObjects(null);
       setIsLocked(false);
       setIsLayoutLocked(false);
       setCurrentTool('POINT');
@@ -76,6 +78,20 @@ export default function SmartClassCanvas() {
     const newLocked = !isLayoutLocked;
     setIsLayoutLocked(newLocked);
     setCurrentTool(newLocked ? 'VIEW_ONLY' : 'OBJECT_SELECT');
+  };
+
+  const handleApplyOptimization = (newObjects: RoomObject[]) => {
+    if (!backupObjects) {
+      setBackupObjects([...objects]);
+    }
+    setObjects(newObjects);
+  };
+
+  const handleRevertOptimization = () => {
+    if (backupObjects) {
+      setObjects([...backupObjects]);
+      setBackupObjects(null);
+    }
   };
 
   return (
@@ -157,6 +173,7 @@ export default function SmartClassCanvas() {
                 color: `hsl(${Math.random() * 360}, 65%, 85%)`
               };
               setObjects([...objects, newObj]);
+              setBackupObjects(null); // Reset backup when adding new manually
             }}
           />
         </aside>
@@ -196,7 +213,7 @@ export default function SmartClassCanvas() {
                 viewOffset={viewOffset}
                 onViewOffsetChange={setViewOffset}
                 onUpdate={(p, l) => { setPoints(p); setLines(l); }}
-                onUpdateObjects={setObjects}
+                onUpdateObjects={(newObjs) => { setObjects(newObjs); setBackupObjects(null); }}
                 onUpdateOpenings={setOpenings}
               />
             </div>
@@ -209,7 +226,9 @@ export default function SmartClassCanvas() {
             lines={lines} 
             openings={openings}
             objects={objects}
-            onApplyOptimization={setObjects}
+            onApplyOptimization={handleApplyOptimization}
+            onRevertOptimization={handleRevertOptimization}
+            hasBackup={!!backupObjects}
           />
         </aside>
       </main>

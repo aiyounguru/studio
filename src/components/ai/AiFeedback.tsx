@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { BrainCircuit, Loader2, Sparkles, CheckCircle2, AlertTriangle, Sun, BookOpen, Coffee, Wand2, Zap } from 'lucide-react';
+import { BrainCircuit, Loader2, Sparkles, CheckCircle2, AlertTriangle, Sun, BookOpen, Coffee, Wand2, Zap, RotateCcw } from 'lucide-react';
 import { evaluateLayout, AiLayoutEvaluationOutput } from '@/ai/flows/ai-layout-evaluation-flow';
 import { generateLayoutDescription, calculateOptimizedLayout } from '@/lib/classroom-utils';
 import { Point, Line, Opening, RoomObject, OptimizationGoal } from '@/types/canvas';
@@ -20,9 +20,13 @@ interface AiFeedbackProps {
   openings: Opening[];
   objects: RoomObject[];
   onApplyOptimization: (newObjects: RoomObject[]) => void;
+  onRevertOptimization: () => void;
+  hasBackup: boolean;
 }
 
-export function AiFeedback({ points, lines, openings, objects, onApplyOptimization }: AiFeedbackProps) {
+export function AiFeedback({ 
+  points, lines, openings, objects, onApplyOptimization, onRevertOptimization, hasBackup 
+}: AiFeedbackProps) {
   const [loading, setLoading] = useState(false);
   const [optimizing, setOptimizing] = useState<OptimizationGoal | null>(null);
   const [evaluation, setEvaluation] = useState<AiLayoutEvaluationOutput | null>(null);
@@ -70,7 +74,7 @@ export function AiFeedback({ points, lines, openings, objects, onApplyOptimizati
         title: "Đã tối ưu!",
         description: `Đồ vật đã được sắp xếp lại theo mục tiêu: ${goal === 'LEARNING' ? 'Tập trung học tập' : goal === 'REST' ? 'Thư giãn' : 'Tận dụng ánh sáng'}.`
       });
-    }, 800);
+    }, 600);
   };
 
   return (
@@ -134,12 +138,25 @@ export function AiFeedback({ points, lines, openings, objects, onApplyOptimizati
               <Separator className="my-2" />
 
               <div className="space-y-3">
-                <div className="flex items-center gap-2 px-1">
-                  <Wand2 className="w-4 h-4 text-accent" />
-                  <h3 className="text-sm font-bold text-primary">Công cụ tối ưu tự động</h3>
+                <div className="flex items-center justify-between px-1">
+                  <div className="flex items-center gap-2">
+                    <Wand2 className="w-4 h-4 text-accent" />
+                    <h3 className="text-sm font-bold text-primary">Tối ưu tự động</h3>
+                  </div>
+                  {hasBackup && (
+                    <Button 
+                      variant="ghost" 
+                      size="sm" 
+                      className="h-7 text-[10px] text-muted-foreground hover:text-primary gap-1"
+                      onClick={onRevertOptimization}
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      Phòng gốc
+                    </Button>
+                  )}
                 </div>
                 <p className="text-[11px] text-muted-foreground px-1 mb-2">
-                  Hệ thống sẽ tự động sắp xếp lại đồ vật (giữ nguyên cửa sổ/cửa chính).
+                  Hệ thống sắp xếp đồ vật thông minh, không chồng chéo và nằm trong phòng.
                 </p>
 
                 <div className="grid grid-cols-1 gap-2">
@@ -152,7 +169,7 @@ export function AiFeedback({ points, lines, openings, objects, onApplyOptimizati
                     {optimizing === 'LEARNING' ? <Loader2 className="w-4 h-4 animate-spin" /> : <BookOpen className="w-4 h-4 text-blue-600" />}
                     <div className="flex flex-col items-start text-left">
                       <span className="text-xs font-bold">Tối ưu Học tập</span>
-                      <span className="text-[9px] opacity-70">Sắp xếp yên tĩnh, tập trung cao</span>
+                      <span className="text-[9px] opacity-70">Bàn học yên tĩnh, tập trung</span>
                     </div>
                   </Button>
 
@@ -165,7 +182,7 @@ export function AiFeedback({ points, lines, openings, objects, onApplyOptimizati
                     {optimizing === 'REST' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Coffee className="w-4 h-4 text-orange-600" />}
                     <div className="flex flex-col items-start text-left">
                       <span className="text-xs font-bold">Tối ưu Nghỉ ngơi</span>
-                      <span className="text-[9px] opacity-70">Không gian thoáng, góc thư giãn</span>
+                      <span className="text-[9px] opacity-70">Sát tường, thoáng giữa phòng</span>
                     </div>
                   </Button>
 
@@ -178,7 +195,7 @@ export function AiFeedback({ points, lines, openings, objects, onApplyOptimizati
                     {optimizing === 'LIGHTING' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sun className="w-4 h-4 text-yellow-600" />}
                     <div className="flex flex-col items-start text-left">
                       <span className="text-xs font-bold">Tối ưu Ánh sáng</span>
-                      <span className="text-[9px] opacity-70">Tận dụng tối đa nắng mặt trời</span>
+                      <span className="text-[9px] opacity-70">Bàn học gần cửa sổ nhất</span>
                     </div>
                   </Button>
                 </div>

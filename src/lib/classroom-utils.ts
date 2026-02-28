@@ -37,7 +37,6 @@ export function analyzeLayout(
   const obstructions: string[] = [];
   openings.forEach(op => {
     objects.forEach(obj => {
-      // Check proximity to opening line
       const midOpX = (op.startX + op.endX) / 2;
       const midOpY = (op.startY + op.endY) / 2;
       const dist = Math.sqrt(Math.pow(obj.x + obj.width/2 - midOpX, 2) + Math.pow(obj.y + obj.height/2 - midOpY, 2));
@@ -80,7 +79,7 @@ export function generateLayoutDescription(
 }
 
 /**
- * Engine tối ưu hóa vị trí đồ vật nội bộ (Dự phòng cho AI)
+ * Thuật toán sắp xếp không chồng chéo và nằm trong biên phòng
  */
 export function calculateOptimizedLayout(
   points: Point[],
@@ -90,53 +89,107 @@ export function calculateOptimizedLayout(
 ): RoomObject[] {
   if (points.length === 0) return objects;
 
+  // Xác định biên của phòng
   const xCoords = points.map(p => p.x);
   const yCoords = points.map(p => p.y);
-  const minX = Math.min(...xCoords) + 40;
-  const maxX = Math.max(...xCoords) - 120;
-  const minY = Math.min(...yCoords) + 40;
-  const maxY = Math.max(...yCoords) - 100;
+  const margin = 40;
+  const minX = Math.min(...xCoords) + margin;
+  const maxX = Math.max(...xCoords) - margin;
+  const minY = Math.min(...yCoords) + margin;
+  const maxY = Math.max(...yCoords) - margin;
 
   const windows = openings.filter(o => o.type === 'WINDOW');
-  
-  return objects.map((obj, index) => {
-    let newX = obj.x;
-    let newY = obj.y;
+  const doors = openings.filter(o => o.type === 'DOOR');
 
+  const optimizedObjects: RoomObject[] = [];
+
+  // Helper để kiểm tra va chạm giữa 2 hình chữ nhật
+  const isOverlapping = (rect1: any, rect2: any) => {
+    return !(rect1.x + rect1.width + 10 <= rect2.x || 
+             rect1.x >= rect2.x + rect2.width + 10 || 
+             rect1.y + rect1.height + 10 <= rect2.y || 
+             rect1.y >= rect2.y + rect2.height + 10);
+  };
+
+  // Ưu tiên sắp xếp các vật quan trọng trước (bàn học)
+  const sortedObjects = [...objects].sort((a, b) => {
+    const isDeskA = a.name.toLowerCase().includes('bàn');
+    const isDeskB = b.name.toLowerCase().includes('bàn');
+    if (isDeskA && !isDeskB) return -1;
+    if (!isDeskA && isDeskB) return 1;
+    return 0;
+  });
+
+  for (const obj of sortedObjects) {
+    let targetX = obj.x;
+    let targetY = obj.y;
+
+    // 1. Xác định vị trí lý tưởng theo mục tiêu
     if (goal === 'LIGHTING' && windows.length > 0) {
-      // Đưa bàn học (vật đầu tiên hoặc tên có chữ 'bàn') gần cửa sổ
-      if (index === 0 || obj.name.toLowerCase().includes('bàn')) {
-        newX = windows[0].startX;
-        newY = windows[0].startY;
+      if (obj.name.toLowerCase().includes('bàn')) {
+        targetX = windows[0].startX;
+        targetY = windows[0].startY;
       } else {
-        newX = minX + (index * 100) % (maxX - minX);
-        newY = maxY - 40;
+        targetX = minX;
+        targetY = minY;
       }
     } else if (goal === 'LEARNING') {
-      // Sắp xếp ngăn nắp sát tường, bàn quay vào tường để tập trung
-      newX = minX;
-      newY = minY + (index * 100);
+      // Bàn học vào góc yên tĩnh (xa cửa ra vào nhất)
+      if (obj.name.toLowerCase().includes('bàn') && doors.length > 0) {
+        const doorX = (doors[0].startX + doors[0].endX) / 2;
+        targetX = doorX > (minX + maxX) / 2 ? minX : maxX - obj.width;
+        targetY = minY;
+      } else {
+        targetX = minX;
+        targetY = minY;
+      }
     } else if (goal === 'REST') {
-      // Đưa đồ vật ra các góc để tạo khoảng trống giữa phòng
-      const corners = [
-        {x: minX, y: minY},
-        {x: maxX, y: minY},
-        {x: minX, y: maxY},
-        {x: maxX, y: maxY}
-      ];
-      const corner = corners[index % 4];
-      newX = corner.x;
-      newY = corner.y;
+      // Đẩy mọi thứ ra sát tường
+      targetX = minX;
+      targetY = maxY - obj.height;
     }
 
-    // Đảm bảo không vượt quá biên phòng
-    newX = Math.max(minX, Math.min(newX, maxX));
-    newY = Math.max(minY, Math.min(newY, maxY));
+    // 2. Tìm vị trí trống gần mục tiêu nhất mà không đè lên vật khác
+    let found = false;
+    let attempt = 0;
+    const maxAttempts = 50;
 
-    // Làm tròn theo lưới 40px
-    newX = Math.round(newX / 40) * 40;
-    newY = Math.round(newY / 40) * 40;
+    while (!found && attempt < maxAttempts) {
+      // Đảm bảo nằm trong biên
+      let checkX = Math.max(minX, Math.min(targetX, maxX - obj.width));
+      let checkY = Math.max(minY, Math.min(targetY, maxY - obj.height));
+      
+      // Snap vào lưới
+      checkX = Math.round(checkX / 40) * 40;
+      checkY = Math.round(checkY / 40) * 40;
 
-    return { ...obj, x: newX, y: newY };
-  });
+      const currentRect = { x: checkX, y: checkY, width: obj.width, height: obj.height };
+      
+      const collision = optimizedObjects.some(other => isOverlapping(currentRect, other));
+
+      if (!collision) {
+        optimizedObjects.push({ ...obj, x: checkX, y: checkY });
+        found = true;
+      } else {
+        // Nếu va chạm, dịch chuyển sang phải hoặc xuống dưới
+        targetX += 40;
+        if (targetX > maxX - obj.width) {
+          targetX = minX;
+          targetY += 40;
+        }
+        attempt++;
+      }
+    }
+
+    // Nếu không tìm được chỗ trống tối ưu, giữ nguyên vị trí nhưng ép vào biên
+    if (!found) {
+      optimizedObjects.push({
+        ...obj,
+        x: Math.max(minX, Math.min(obj.x, maxX - obj.width)),
+        y: Math.max(minY, Math.min(obj.y, maxY - obj.height))
+      });
+    }
+  }
+
+  return optimizedObjects;
 }
